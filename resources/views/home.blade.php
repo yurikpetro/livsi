@@ -7,23 +7,33 @@
 @push('head')
     @php
         $root = rtrim((string) config('app.url'), '/');
-        $sameAs = array_values(array_filter(array_map(fn (string $key) => \App\Models\Setting::get($key) ?: null,
-            ['vk_url', 'telegram_url', 'wildberries_url', 'ozon_url'])));
+        // Официальные страницы бренда: соцсети, маркетплейсы, магазины-партнёры (админка → «Настройки сайта»).
+        // По ним Яндекс и Google понимают, что livsi.shop — главный сайт LIVSI, и ставят его первым по «Ливси».
+        $brandLinks = preg_split('/\s+/', (string) \App\Models\Setting::get('brand_links', '')) ?: [];
+        $sameAs = collect(['vk_url', 'telegram_url', 'instagram_url', 'wildberries_url', 'ozon_url', 'kaspi_url'])
+            ->map(fn (string $key) => (string) \App\Models\Setting::get($key))
+            ->merge($brandLinks)
+            ->map(fn (string $url) => trim($url))
+            ->filter(fn (string $url) => preg_match('#^https?://[^\s/]+\.[^\s]+$#i', $url) === 1)
+            ->unique()->values()->all();
         $organization = array_filter([
             '@type' => 'Organization',
             '@id' => $root.'/#organization',
             'name' => 'LIVSI',
-            'alternateName' => ['LIVSI PROFESSIONAL', 'ЛИВСИ', 'Ливси'],
+            'alternateName' => ['LIVSI PROFESSIONAL', 'Livsi', 'ЛИВСИ', 'Ливси', 'Ливси Профессионал'],
             'url' => $root.'/',
             'logo' => asset('img/logo.svg'),
             'email' => $siteSeller?->email ?: null,
             'telephone' => $siteSeller?->phone ?: null,
+            // Бренд продаётся в России и Казахстане — чтобы по «Ливси» сайт был первым в обеих странах.
+            'areaServed' => [['@type' => 'Country', 'name' => 'Россия'], ['@type' => 'Country', 'name' => 'Казахстан']],
             'sameAs' => $sameAs ?: null,
         ]);
         $schema = ['@context' => 'https://schema.org', '@graph' => [
             $organization,
             ['@type' => 'WebSite', '@id' => $root.'/#website', 'url' => $root.'/', 'name' => 'LIVSI', 'alternateName' => 'ЛИВСИ',
-                'inLanguage' => 'ru-RU', 'publisher' => ['@id' => $root.'/#organization']],
+                // Язык без страны: сайт для всех, кто ищет по-русски, — Россия, Казахстан, СНГ.
+                'inLanguage' => 'ru', 'publisher' => ['@id' => $root.'/#organization']],
         ]];
     @endphp
     <script type="application/ld+json">{!! json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) !!}</script>

@@ -84,8 +84,11 @@ class Settings extends Page implements HasForms
         'telegram_url' => '',
         'whatsapp_url' => '',
         'vk_url' => '',
+        'instagram_url' => '',
         'wildberries_url' => '',
         'ozon_url' => '',
+        'kaspi_url' => '',
+        'brand_links' => '',
         'vat_not_payer' => false,
         'vat_rate_default' => null,
         'vat_codes' => Vat::DEFAULT_CODES,
@@ -261,15 +264,23 @@ class Settings extends Page implements HasForms
 
                 // Яндекс по этим данным понимает, что livsi.shop — официальный сайт бренда.
                 Section::make('Поиск: Яндекс и официальные страницы бренда')
-                    ->description('Ссылки ниже попадают в разметку главной страницы: так поисковик связывает сайт с брендом LIVSI. VK показывается и в подвале сайта.')
+                    ->description('Ссылки ниже попадают в разметку главной страницы: так Яндекс и Google связывают сайт с брендом LIVSI. VK показывается и в подвале сайта.')
                     ->schema([
                         Placeholder::make('yandex_moved')
                             ->label('Код Яндекс Вебмастера и Метрика')
                             ->content(new HtmlString('Теперь в разделе <b>«Аналитика сайта» → «Подключение»</b>.'))
                             ->columnSpanFull(),
                         TextInput::make('vk_url')->label('Группа VK')->url()->maxLength(255)->placeholder('https://vk.com/...'),
+                        TextInput::make('instagram_url')->label('Instagram бренда')->url()->maxLength(255)->placeholder('https://instagram.com/...'),
                         TextInput::make('wildberries_url')->label('Магазин бренда на Wildberries')->url()->maxLength(255),
                         TextInput::make('ozon_url')->label('Магазин бренда на Ozon')->url()->maxLength(255),
+                        TextInput::make('kaspi_url')->label('Магазин бренда на Kaspi.kz')->url()->maxLength(255)->placeholder('https://kaspi.kz/shop/...'),
+                        Textarea::make('brand_links')
+                            ->label('Другие официальные страницы бренда')
+                            ->helperText('По одной ссылке в строке: Л’Этуаль, Золотое Яблоко, 2ГИС, Яндекс Бизнес… Чем больше таких страниц ведут к сайту, тем увереннее Яндекс и Google ставят его первым по «Ливси» — и в России, и в Казахстане.')
+                            ->rows(3)
+                            ->maxLength(2000)
+                            ->columnSpanFull(),
                     ])
                     ->columns(2),
             ])
