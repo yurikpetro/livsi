@@ -93,7 +93,7 @@ class SeoCleanupTest extends TestCase
         Product::create(['slug' => 'multipenka', 'title' => 'Очищающая мультипенка', 'product_line_id' => $fresh->id, 'is_active' => true, 'sort' => 1]);
 
         $all = $this->get('/catalog')->assertOk()->getContent();
-        $this->assertStringContainsString('<title>Каталог косметики LIVSI — купить в официальном магазине</title>', $all);
+        $this->assertStringContainsString('<title>Каталог косметики LIVSI (Ливси) — купить в официальном магазине</title>', $all);
         $this->assertStringNotContainsString('name="robots"', $all);
 
         $line = $this->get('/catalog?line=fresh')->assertOk()->getContent();

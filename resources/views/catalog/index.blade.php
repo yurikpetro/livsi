@@ -4,7 +4,7 @@
     $query->q !== '' => 'Поиск: ' . $query->q . ' — LIVSI',
     $query->line !== null => 'Линейка ' . ($facets['line']->firstWhere('code', $query->line)?->title ?? '') . ' — каталог косметики LIVSI',
     isset(\App\Services\CatalogQuery::TABS[$query->tab]) => \App\Services\CatalogQuery::TABS[$query->tab] . ' — каталог косметики LIVSI',
-    default => 'Каталог косметики LIVSI — купить в официальном магазине',
+    default => 'Каталог косметики LIVSI (Ливси) — купить в официальном магазине',
 })
 @section('description', 'Косметика LIVSI для дома и профессионалов: мультипенки, кремы с мочевиной, кератолитики и ремувер для кутикулы. Официальный магазин, доставка по всей России.')
 

@@ -66,7 +66,7 @@ class SeoTest extends TestCase
         Setting::put('yandex_verification', 'abc123DEF');
 
         $page = $this->get('/')->assertOk()
-            ->assertSee('<title>LIVSI — официальный интернет-магазин косметики LIVSI PROFESSIONAL</title>', false)
+            ->assertSee('<title>LIVSI (Ливси) — официальный интернет-магазин косметики LIVSI PROFESSIONAL</title>', false)
             ->assertSee('<meta name="yandex-verification" content="abc123DEF">', false)
             ->assertSee('https://vk.com/livsi', false);
         preg_match('#<script type="application/ld\+json">(.+?)</script>#s', $page->getContent(), $match);

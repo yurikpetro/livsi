@@ -71,4 +71,18 @@ class SeoBrandTest extends TestCase
         $migration->up();
         $this->assertSame('https://2gis.ru/stavropol/firm/1', Setting::get('brand_links'));
     }
+
+    public function test_kazakhstan_pages_are_added_once_and_instagram_is_not_overwritten(): void
+    {
+        $migration = require database_path('migrations/2026_12_08_200000_brand_pages_kazakhstan.php');
+        Product::create(['slug' => 'multipenka', 'title' => 'Мультипенка', 'is_active' => true, 'sort' => 1]);
+        Setting::put('instagram_url', 'https://instagram.com/livsi_professional');
+        Setting::put('brand_links', "https://www.letu.ru/brand/livsi\nhttps://LIVSIPROM.kz");
+
+        $migration->up();
+        $migration->up();
+
+        $this->assertSame('https://instagram.com/livsi_professional', Setting::get('instagram_url'));
+        $this->assertSame("https://www.letu.ru/brand/livsi\nhttps://LIVSIPROM.kz\nhttps://goldapple.kz/brands/livsi", Setting::get('brand_links'));
+    }
 }
