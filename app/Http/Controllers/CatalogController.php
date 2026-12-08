@@ -31,6 +31,13 @@ class CatalogController extends Controller
 
         $facets = $query->facets();
 
+        // Каталог с фильтром — для поиска дубль: «?line=fresh» повторяет страницу
+        // линейки, «?tab=new», назначения и задачи — тот же каталог в другом
+        // составе. В декабре Яндекс держал в поиске 11 таких копий с одинаковым
+        // заголовком. Линейку склеиваем со страницей линейки, остальное не индексируем.
+        $filtered = $query->tab !== '' || $query->purposes !== [] || $query->tasks !== [];
+        $onlyLine = $query->line !== null && ! $filtered && $query->q === '';
+
         return view('catalog.index', [
             'query' => $query,
             'facets' => $facets,
@@ -39,11 +46,13 @@ class CatalogController extends Controller
             // Сортировка не меняет состав выдачи, только порядок, поэтому
             // канонический адрес — без неё. Страница в каноническом остаётся:
             // иначе вторая страница склеилась бы с первой.
-            'canonical' => $query->canonicalUrl($request->integer('page') ?: null),
+            'canonical' => $onlyLine && ! $request->integer('page')
+                ? route('catalog.line', $query->line)
+                : $query->canonicalUrl($request->integer('page') ?: null),
 
-            // Выдачу поиска не индексируем: бесконечные варианты запросов
-            // создают мусорные страницы.
-            'robots' => $query->q !== '' ? 'noindex, follow' : null,
+            // Выдачу поиска и фильтры не индексируем: бесконечные варианты
+            // создают мусорные страницы. По ссылкам робот всё равно ходит.
+            'robots' => $query->q !== '' || $filtered ? 'noindex, follow' : null,
         ]);
     }
 

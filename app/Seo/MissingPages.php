@@ -12,10 +12,11 @@ use Throwable;
  * Запоминает адреса, на которых человек или поисковый робот получил 404, —
  * для списка «Битые ссылки» в админке.
  *
- * Мусор от сканеров (wp-login, .env, phpmyadmin, phpinfo, terraform…) и файлы
- * (картинки, скрипты, конфиги) не пишем: в списке должны быть ссылки, по которым
- * приходят люди. Сканеры прикидываются браузером, поэтому узнаём их по адресу:
- * чего ищут (дыры и конфиги) и как (ссылаются сами на себя — «пришли с /old на /old»).
+ * Пишем только то, что стоит чинить: адрес похож на страницу магазина и по нему
+ * пришёл поисковый робот, человек из поиска, соцсети или маркетплейса, или на него
+ * ведёт ссылка с нашей же страницы. Остальное — сканеры, которые перебирают
+ * тысячи адресов в поисках дыр (/phpinfo, /.env, /contact, /health…) и
+ * прикидываются браузером; к декабрю их набралось 1700 из 1703 записей.
  */
 final class MissingPages
 {
@@ -26,6 +27,24 @@ final class MissingPages
 
     private const BOTS = '/bot|crawl|spider|slurp|yandex|google|bing|curl|wget|python|go-http|http-client|scan/i';
 
+    /** Поисковые роботы: раз пришли по адресу, он есть в их базе — его стоит перенаправить. */
+    private const SEARCH_BOTS = '/yandex(bot|mobilebot|images|market)|googlebot|bingbot|mail\.ru_bot|duckduckbot/i';
+
+    /** Похоже на страницу: слова и цифры через дефис, без точек и подчёркиваний, не глубже пяти уровней. */
+    private const PAGE_LIKE = '#^(/[\p{L}\p{N}%-]+){1,5}$#u';
+
+    /** Начала адресов страниц магазина — нынешнего и прежнего. */
+    private const SITE_PREFIXES = '#^/(product|line|catalog|magazin|nails|shop|tovar)(/|$)#';
+
+    /** Откуда приходят люди: поисковики, соцсети, мессенджеры, маркетплейсы, свой склад. */
+    private const PEOPLE_HOSTS = '/(^|\.)(yandex\.[a-z]+|ya\.ru|google\.[a-z.]+|bing\.com|mail\.ru|duckduckgo\.com|vk\.(com|ru)|ok\.ru|t\.me|telegram\.(org|me)|whatsapp\.com|instagram\.com|facebook\.com|youtube\.com|dzen\.ru|wildberries\.(ru|kz|by)|wb\.ru|ozon\.(ru|kz)|uzum\.uz|kaspi\.kz|avito\.ru|livsipro\.(ru|kz))$/i';
+
+    /** Наши страницы, ссылка с которых на несуществующий адрес — настоящая битая ссылка. */
+    private const OUR_PAGES = '#^/($|catalog|product/|line/|pro$|contacts|delivery|declarations|partners|contract-manufacturing|offer|privacy|consent|returns|cart|account|favorites|order/)#';
+
+    /** Битая ссылка без новых заходов дольше этого — уже никому не нужна. */
+    public const STALE_DAYS = 90;
+
     public static function record(Request $request): void
     {
         if (! in_array($request->getMethod(), ['GET', 'HEAD'], true) || $request->ajax() || $request->expectsJson()) {
@@ -33,11 +52,12 @@ final class MissingPages
         }
         $path = SeoRedirect::normalize($request->getPathInfo());
         $referer = mb_substr((string) $request->headers->get('referer'), 0, 255) ?: null;
-        if (self::isJunk($path, $referer)) {
+        $searchBot = (bool) preg_match(self::SEARCH_BOTS, (string) $request->userAgent());
+        if (! self::worthFixing($path, $referer, $searchBot)) {
             return;
         }
 
-        $bot = (bool) preg_match(self::BOTS, (string) $request->userAgent());
+        $bot = $searchBot || preg_match(self::BOTS, (string) $request->userAgent());
 
         try {
             $updated = DB::table('missing_pages')->where('path', $path)->update([
@@ -80,6 +100,45 @@ final class MissingPages
         }
 
         return false;
+    }
+
+    /**
+     * Стоит ли адрес места в «Битых ссылках»: похож на страницу магазина и его
+     * знает поисковик, или по нему пришёл человек извне, или на него ведёт наша страница.
+     */
+    public static function worthFixing(string $path, ?string $referer = null, bool $searchBot = false): bool
+    {
+        $path = SeoRedirect::normalize($path);
+        if (self::isJunk($path, $referer) || ! preg_match(self::PAGE_LIKE, $path)) {
+            return false;
+        }
+        if ($searchBot || preg_match(self::SITE_PREFIXES, $path)) {
+            return true;
+        }
+        $host = $referer !== null ? preg_replace('/^www\./', '', mb_strtolower((string) parse_url($referer, PHP_URL_HOST))) : '';
+        if ($host === '') {
+            return false;
+        }
+        if ($host === preg_replace('/^www\./', '', mb_strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST)))) {
+            return (bool) preg_match(self::OUR_PAGES, SeoRedirect::normalize((string) $referer));
+        }
+
+        return (bool) preg_match(self::PEOPLE_HOSTS, $host);
+    }
+
+    /**
+     * Оставить в списке только то, что стоит чинить: убрать сканеры и адреса,
+     * по которым никто не приходил дольше STALE_DAYS дней. Возвращает, сколько убрано.
+     */
+    public static function purgeUnworthy(): int
+    {
+        $stale = now()->subDays(self::STALE_DAYS);
+        $drop = MissingPage::query()->get(['id', 'path', 'last_referer', 'last_seen_at'])
+            ->filter(fn (MissingPage $page): bool => ! self::worthFixing($page->path, $page->last_referer)
+                || ($page->last_seen_at !== null && $page->last_seen_at->lt($stale)));
+        MissingPage::query()->whereKey($drop->modelKeys())->delete();
+
+        return $drop->count();
     }
 
     /** Убрать из списка то, что теперь считается мусором. Возвращает, сколько убрано. */

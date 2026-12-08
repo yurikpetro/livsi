@@ -65,7 +65,7 @@
                 <div class="bg-shell">
                     @foreach ($images as $i => $image)
                         <x-img x-show="active === {{ $i }}"
-                               :path="$image->path" :alt="$image->alt"
+                               :path="$image->path" :alt="$image->alt ?: $product->displayName()"
                                sizes="(min-width: 1024px) 50vw, 100vw"
                                :loading="$i === 0 ? 'eager' : 'lazy'"
                                :fetchpriority="$i === 0 ? 'high' : null"

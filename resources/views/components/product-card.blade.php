@@ -23,7 +23,7 @@
                 class="product-open"
                 aria-label="Быстрый просмотр: {{ $product->title }}">
             @if ($image)
-                <x-img :path="$image->path" :alt="$image->alt"
+                <x-img :path="$image->path" :alt="$image->alt ?: $product->displayName()"
                        sizes="(min-width: 1024px) 25vw, 50vw"
                        class="product-shot" />
             @endif

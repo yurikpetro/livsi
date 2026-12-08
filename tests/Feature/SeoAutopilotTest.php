@@ -199,7 +199,7 @@ class SeoAutopilotTest extends TestCase
         $this->assertContains('https://livsi.shop/product/keratoliticheskiy-gel-dlya-stop', $ping['urlList']);
 
         $log = implode("\n", Autopilot::state()['log']);
-        $this->assertStringContainsString('Вебмастер сейчас не принимает изменения (ответ 504) — сбой у Яндекса', $log);
+        $this->assertStringContainsString('Вебмастер не даёт убрать старую карту https://livsi.shop/sitemap.3972363.xml.gz (ответ 504). Удалите её вручную', $log);
         $this->assertStringContainsString('Переобход: Вебмастер сейчас не принимает заявки (ответ 504) — сбой у Яндекса, повторю завтра.', $log);
         $this->assertStringContainsString('Вместо Вебмастера отправил через IndexNow адресов', $log);
 

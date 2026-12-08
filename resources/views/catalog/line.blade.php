@@ -10,8 +10,21 @@
         : $line->description;
 @endphp
 
-@section('title', ($isPro ? 'LIVSI PRO' : ($line->seo_title ?: 'Линейка ' . $line->title)) . ' — LIVSI')
-@section('description', ($isPro ? $text : ($line->seo_description ?: $text)) ?? '')
+@php
+    // Без своего SEO-текста из админки: название, что внутри и «купить» — так
+    // страницу находят не только по слову LIVSI. Пустого описания не бывает:
+    // если у линейки его нет, перечисляем её товары.
+    $names = $products->map(fn ($p) => mb_strtolower($p->title))->unique()->take(6)->implode(', ');
+    $seoTitle = $isPro
+        ? 'LIVSI PRO — профессиональная косметика для маникюра, педикюра и ухода за кожей'
+        : ($line->seo_title ?: 'Линейка ' . $line->title . ' — косметика LIVSI, купить в официальном магазине');
+    $seoDescription = ! $isPro && filled($line->seo_description)
+        ? $line->seo_description
+        : rtrim(trim($isPro ? $text : (filled($line->description) ? $line->description : 'Линейка ' . $line->title . ' от LIVSI')), '.')
+            . '.' . ($names !== '' ? ' В линейке: ' . $names . '.' : '') . ' Официальный магазин LIVSI, доставка по всей России.';
+@endphp
+@section('title', $seoTitle)
+@section('description', $seoDescription)
 
 @section('content')
     {{-- Цвет линейки берётся из брендбука и хранится в самой линейке,

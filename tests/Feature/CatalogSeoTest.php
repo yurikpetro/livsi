@@ -64,9 +64,10 @@ class CatalogSeoTest extends TestCase
     {
         // Сортировка меняет только порядок, поэтому канонический адрес без неё,
         // иначе четыре варианта сортировки дали бы четыре дубля страницы.
+        // Линейка без других фильтров склеивается со своей страницей /line/{code} (18.3).
         $this->get('/catalog?line=fresh&sort=price_desc')
             ->assertOk()
-            ->assertSee('<link rel="canonical" href="'.route('catalog.index', ['line' => 'fresh']).'">', escape: false);
+            ->assertSee('<link rel="canonical" href="'.route('catalog.line', 'fresh').'">', escape: false);
     }
 
     public function test_pagination_keeps_its_own_canonical(): void
