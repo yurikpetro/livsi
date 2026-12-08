@@ -16,7 +16,7 @@
         <div class="site-container lead-layout py-16 md:py-24">
             <div>
                 <div><span class="lead-eyebrow">Последний шаг</span></div>
-                <h1 class="lead-title">Оформление<br>заказа.</h1>
+                <h1 class="lead-title">Оформление <br>заказа.</h1>
                 <p class="lead-lede">
                     Оставьте контакты — после оплаты отправим кассовый чек на почту
                     и ссылку на заказ.

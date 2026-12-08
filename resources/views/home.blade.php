@@ -11,7 +11,7 @@
         // Официальные страницы бренда: соцсети, маркетплейсы, магазины-партнёры (админка → «Настройки сайта»).
         // По ним Яндекс и Google понимают, что livsi.shop — главный сайт LIVSI, и ставят его первым по «Ливси».
         $brandLinks = preg_split('/\s+/', (string) \App\Models\Setting::get('brand_links', '')) ?: [];
-        $sameAs = collect(['vk_url', 'telegram_url', 'instagram_url', 'wildberries_url', 'ozon_url', 'kaspi_url'])
+        $sameAs = collect(['vk_url', 'telegram_url', 'instagram_url', 'youtube_url', 'dzen_url', 'tiktok_url', 'wildberries_url', 'ozon_url', 'kaspi_url'])
             ->map(fn (string $key) => (string) \App\Models\Setting::get($key))
             ->merge($brandLinks)
             ->map(fn (string $url) => trim($url))
@@ -59,9 +59,9 @@
                 <div class="hero-shade absolute inset-0"></div>
                 <div class="hero-copy site-container relative flex flex-col justify-center text-paper" id="hero-{{ $code }}">
                     @if ($loop->first)
-                        <h1 class="hero-title">{{ $first }}<span class="hero-title-middle">{{ $second }}</span><span class="hero-title-accent">{{ $third }}</span></h1>
+                        <h1 class="hero-title">{{ $first }} <span class="hero-title-middle">{{ $second }}</span> <span class="hero-title-accent">{{ $third }}</span></h1>
                     @else
-                        <h2 class="hero-title">{{ $first }}<span class="hero-title-middle">{{ $second }}</span><span class="hero-title-accent">{{ $third }}</span></h2>
+                        <h2 class="hero-title">{{ $first }} <span class="hero-title-middle">{{ $second }}</span> <span class="hero-title-accent">{{ $third }}</span></h2>
                     @endif
                     <p class="hero-description">{{ $description }}</p>
                     <div class="hero-aroma"><span class="eyebrow">{{ $code === 'pro' ? 'Профессиональный подход' : 'Характер аромата' }}</span><b>{{ $aroma }}</b></div>
@@ -89,7 +89,7 @@
     <section class="site-container mt-24" data-reveal data-product-shelf>
         <div class="eyebrow">Выбирай по ощущениям</div>
         <div class="mt-4 flex flex-wrap items-end justify-between gap-6">
-            <div><h2 class="section-title">Полка, с которой<br>легко начать.</h2><p class="shelf-description mt-5 max-w-md text-muted">Уход, который хочется повторять. Найди свою формулу, аромат и привычный ритуал.</p></div>
+            <div><h2 class="section-title">Полка, с которой <br>легко начать.</h2><p class="shelf-description mt-5 max-w-md text-muted">Уход, который хочется повторять. Найди свою формулу, аромат и привычный ритуал.</p></div>
             <div class="shelf-filters" role="group" aria-label="Фильтр товаров">
                 @foreach (['best' => 'Бестселлеры', 'new' => 'Новинки', 'all' => 'Все товары'] as $code => $label)
                     <button type="button" data-shelf-filter="{{ $code }}" aria-pressed="{{ $code === 'all' ? 'true' : 'false' }}">{{ $label }}</button>
@@ -165,7 +165,7 @@
             <div class="grid gap-12 lg:grid-cols-[1fr_1.6fr]">
                 <div>
                     <div class="eyebrow mb-5">Вопросы и ответы</div>
-                    <h2 class="section-title">Всё важное —<br>до оформления.</h2>
+                    <h2 class="section-title">Всё важное — <br>до оформления.</h2>
                     <p class="mt-5 max-w-xs text-xs text-muted leading-relaxed">
                         Ответы на вопросы о доставке, выборе средств и профессиональном уходе.
                     </p>

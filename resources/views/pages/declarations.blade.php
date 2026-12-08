@@ -6,7 +6,7 @@
 @section('content')
     <section class="site-container py-12 md:py-20">
         <div class="eyebrow">Документы на продукцию</div>
-        <h1 class="mt-4 text-4xl md:text-6xl">Декларации<br>соответствия</h1>
+        <h1 class="mt-4 text-4xl md:text-6xl">Декларации <br>соответствия</h1>
         <p class="mt-6 max-w-xl text-sm leading-relaxed text-muted">
             Здесь собраны актуальные декларации соответствия на продукцию LIVSI.
             Каждый документ можно открыть и скачать в формате PDF.

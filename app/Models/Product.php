@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\Plural;
+use App\Support\SmartSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -32,6 +34,9 @@ class Product extends Model
     protected static function booted(): void
     {
         static::saving(function (Product $product): void {
+            if ($product->isDirty('shelf_life')) {
+                $product->shelf_life = self::normalizeShelfLife($product->shelf_life);
+            }
             if (! $product->exists || $product->isDirty('product_line_id')) {
                 $product->is_pro = $product->line()->whereIn('code', ProductLine::PROFESSIONAL_CODES)->exists();
             }
@@ -254,13 +259,25 @@ class Product extends Model
      */
     public static function searchTerms(string $query): array
     {
-        $terms = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower(trim($query)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        // С 18.6 — без служебных слов («для», «с»), «ё» как «е»; формы слов,
+        // синонимы и раскладку добавляет SmartSearch::variants при поиске.
+        return SmartSearch::terms($query);
+    }
 
-        return array_slice(
-            array_values(array_filter($terms, fn (string $t) => mb_strlen($t) >= 2)),
-            0,
-            5,
-        );
+    /**
+     * «36 месяца» → «36 месяцев», «2 год» → «2 года»: срок годности пишут
+     * руками, и форма слова при числе легко съезжает. Другой текст не трогаем.
+     */
+    public static function normalizeShelfLife(?string $value): ?string
+    {
+        if ($value === null || ! preg_match('/^\s*(\d+)\s*(мес(?:яц(?:а|ев)?)?\.?|год(?:а)?|лет)\s*$/iu', $value, $m)) {
+            return $value;
+        }
+        $number = (int) $m[1];
+
+        return str_starts_with(mb_strtolower($m[2]), 'мес')
+            ? Plural::ru($number, 'месяц', 'месяца', 'месяцев')
+            : Plural::ru($number, 'год', 'года', 'лет');
     }
 
     /**
@@ -285,7 +302,7 @@ class Product extends Model
             $this->tasks()->pluck('title')->implode(' '),
         ];
 
-        $text = mb_strtolower(Str::squish(implode(' ', array_filter($parts))));
+        $text = SmartSearch::normalize(Str::squish(implode(' ', array_filter($parts))));
 
         if ($text === (string) $this->search_text) {
             return;

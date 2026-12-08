@@ -48,7 +48,7 @@ class CartDrawerTest extends TestCase
         $this->drawer()
             ->dispatch('cart-add', variantId: $variant->id)
             ->assertSet('open', false)
-            ->assertDispatched('cart-notice', message: 'Скраб для тела добавлен в корзину', success: true)
+            ->assertDispatched('cart-notice', message: 'Добавлено в корзину: Скраб для тела', success: true)
             ->assertDispatched('cart-updated', quantities: [$variant->id => 1]);
 
         $this->assertSame(1, $this->cart()->items->count());

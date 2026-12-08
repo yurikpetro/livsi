@@ -7,6 +7,7 @@ use App\Models\ProductLine;
 use App\Models\ProductVariant;
 use App\Models\Purpose;
 use App\Models\Task;
+use App\Support\SmartSearch;
 use App\Support\Text;
 use Illuminate\Contracts\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -273,14 +274,22 @@ class CatalogQuery
      * Каждое слово запроса должно найтись хотя бы в одном месте: в тексте
      * товара, в линейке, назначении, задаче или в артикуле варианта.
      * Артикул важен для мастеров — они ищут по нему.
+     *
+     * В тексте товара слово ищется в любой форме, с синонимами и в русской
+     * раскладке (SmartSearch): «мочевина» находит «крем с мочевиной» и Urea.
      */
     private function applySearch(Builder $query): void
     {
         foreach (Product::searchTerms($this->q) as $term) {
             $like = '%'.$term.'%';
+            $variants = SmartSearch::variants($term);
 
-            $query->where(function ($q) use ($like) {
-                $q->where('search_text', 'like', $like)
+            $query->where(function ($q) use ($like, $variants) {
+                $q->where(function ($text) use ($variants) {
+                    foreach ($variants as $variant) {
+                        $text->orWhere('search_text', 'like', '%'.$variant.'%');
+                    }
+                })
                     ->orWhereHas('line', fn ($l) => $l->whereRaw('lower(code) like ?', [$like]))
                     ->orWhereHas('purposes', fn ($p) => $p->where('code', 'like', $like))
                     ->orWhereHas('tasks', fn ($t) => $t->where('code', 'like', $like))
@@ -301,7 +310,33 @@ class CatalogQuery
             'price_asc' => $query->orderBy($cheapest),
             'price_desc' => $query->orderByDesc($cheapest),
             'rating' => $query->orderByDesc('rating'),
-            default => $query->orderBy('sort'),
+            default => $this->q !== '' ? $this->orderByRelevance($query) : $query->orderBy('sort'),
         };
+    }
+
+    /**
+     * В поиске сначала товары, у которых слово есть в названии или подзаголовке,
+     * потом — те, где оно нашлось только в составе или описании: «мочевина»
+     * поднимает «крем с мочевиной» выше пенки, где в составе Hydroxyethyl Urea.
+     * Регистр не трогаем функциями базы (SQLite знает только латиницу) —
+     * проверяем слово и с маленькой, и с большой буквы.
+     */
+    private function orderByRelevance(Builder $query): void
+    {
+        $checks = [];
+        $bindings = [];
+        foreach (Product::searchTerms($this->q) as $term) {
+            foreach (SmartSearch::variants($term) as $variant) {
+                foreach (array_unique([$variant, mb_convert_case($variant, MB_CASE_TITLE), mb_strtoupper($variant)]) as $form) {
+                    $checks[] = 'title like ? or short_description like ?';
+                    array_push($bindings, '%'.$form.'%', '%'.$form.'%');
+                }
+            }
+        }
+
+        if ($checks !== []) {
+            $query->orderByRaw('case when '.implode(' or ', $checks).' then 0 else 1 end', $bindings);
+        }
+        $query->orderBy('sort');
     }
 }

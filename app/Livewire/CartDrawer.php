@@ -64,7 +64,7 @@ class CartDrawer extends Component
                 ? 'Доступное количество товара уже в корзине'
                 : 'Этого товара сейчас нет в наличии');
         } else {
-            $this->dispatch('cart-notice', message: $variant->product->title.' добавлен в корзину', success: true);
+            $this->dispatch('cart-notice', message: 'Добавлено в корзину: '.$variant->product->title, success: true);
         }
 
         $this->publishQuantities();

@@ -25,7 +25,7 @@
                 <div class="eyebrow">Оптовое сотрудничество</div>
 
                 <h1 class="page-hero-title">
-                    Станьте<br>партнёром<br>LIVSI
+                    Станьте <br>партнёром <br>LIVSI
                 </h1>
 
                 <p class="page-hero-lede">
@@ -68,7 +68,7 @@
 
             <div class="order-1 self-center md:order-2">
                 <div class="eyebrow">Условия сотрудничества</div>
-                <h2 class="section-title mt-6">Как это<br>работает</h2>
+                <h2 class="section-title mt-6">Как это <br>работает</h2>
                 <p class="section-lede">
                     Актуальные цены и условия менеджер отправит вместе с оптовым прайс-листом.
                 </p>
@@ -93,7 +93,7 @@
 <div class="site-container lead-layout py-16 md:py-24">
             <div>
                 <div><span class="lead-eyebrow">Заявка для партнёров</span></div>
-                <h2 class="lead-title">Получить<br>прайс-лист</h2>
+                <h2 class="lead-title">Получить <br>прайс-лист</h2>
                 <p class="lead-lede">
                     Оставьте контакты. Менеджер свяжется с вами и отправит актуальные
                     оптовые цены.

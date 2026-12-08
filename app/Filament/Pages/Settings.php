@@ -81,10 +81,16 @@ class Settings extends Page implements HasForms
         'topbar_text' => '',
         'work_hours' => '',
         'manager_email' => '',
+        'site_phone' => '',
+        'site_email' => '',
         'telegram_url' => '',
         'whatsapp_url' => '',
+        'max_url' => '',
         'vk_url' => '',
         'instagram_url' => '',
+        'youtube_url' => '',
+        'dzen_url' => '',
+        'tiktok_url' => '',
         'wildberries_url' => '',
         'ozon_url' => '',
         'kaspi_url' => '',
@@ -241,37 +247,54 @@ class Settings extends Page implements HasForms
                     ])
                     ->columns(2),
 
-                Section::make('Связь')
+                // Всё, что заполнено, видно покупателю в подвале и на «Контактах»;
+                // пустое поле на сайте не показывается (App\Support\SiteContacts).
+                Section::make('Контакты и соцсети на сайте')
+                    ->description('Что заполнено — показывается в подвале каждой страницы и на странице «Контакты». Пустое поле на сайте не видно. Соцсети попадают и в разметку для Яндекса и Google.')
                     ->schema([
+                        TextInput::make('site_phone')
+                            ->label('Телефон для покупателей')
+                            ->tel()
+                            ->maxLength(40)
+                            ->placeholder('+7 928 000-00-00')
+                            ->helperText('Пусто — показывается телефон из карточки продавца.'),
+
+                        TextInput::make('site_email')
+                            ->label('Почта для покупателей')
+                            ->email()
+                            ->maxLength(255)
+                            ->helperText('Пусто — почта из карточки продавца.'),
+
                         TextInput::make('manager_email')
                             ->label('E-mail для заявок')
                             ->email()
                             ->maxLength(255)
-                            ->helperText('Куда приходят заявки с сайта. Пусто — заявка сохранится, но письмо никто не получит.'),
+                            ->helperText('Куда приходят заявки с сайта. На сайте не показывается. Пусто — заявка сохранится, но письмо никто не получит.'),
 
-                        TextInput::make('telegram_url')
-                            ->label('Ссылка на Telegram')
+                        TextInput::make('telegram_url')->label('Telegram')->url()->maxLength(255)->placeholder('https://t.me/...'),
+                        TextInput::make('whatsapp_url')->label('WhatsApp')->url()->maxLength(255)->placeholder('https://wa.me/79280000000'),
+                        TextInput::make('max_url')->label('MAX')->url()->maxLength(255)->placeholder('https://max.ru/...'),
+                        TextInput::make('vk_url')->label('ВКонтакте')->url()->maxLength(255)->placeholder('https://vk.com/...'),
+                        TextInput::make('instagram_url')
+                            ->label('Instagram')
                             ->url()
                             ->maxLength(255)
-                            ->placeholder('https://t.me/...'),
-
-                        TextInput::make('whatsapp_url')
-                            ->label('Ссылка на WhatsApp')
-                            ->url()
-                            ->maxLength(255),
+                            ->placeholder('https://instagram.com/...')
+                            ->helperText('Рядом на сайте сама появится пометка, что Meta запрещена в России.'),
+                        TextInput::make('youtube_url')->label('YouTube')->url()->maxLength(255)->placeholder('https://youtube.com/@...'),
+                        TextInput::make('dzen_url')->label('Дзен')->url()->maxLength(255)->placeholder('https://dzen.ru/...'),
+                        TextInput::make('tiktok_url')->label('TikTok')->url()->maxLength(255)->placeholder('https://tiktok.com/@...'),
                     ])
                     ->columns(3),
 
                 // Яндекс по этим данным понимает, что livsi.shop — официальный сайт бренда.
                 Section::make('Поиск: Яндекс и официальные страницы бренда')
-                    ->description('Ссылки ниже попадают в разметку главной страницы: так Яндекс и Google связывают сайт с брендом LIVSI. VK показывается и в подвале сайта.')
+                    ->description('Ссылки ниже покупатели не видят: они только в разметке главной страницы, чтобы Яндекс и Google связывали сайт с брендом LIVSI. Соцсети из раздела «Контакты и соцсети» попадают туда же сами.')
                     ->schema([
                         Placeholder::make('yandex_moved')
                             ->label('Код Яндекс Вебмастера и Метрика')
                             ->content(new HtmlString('Теперь в разделе <b>«Аналитика сайта» → «Подключение»</b>.'))
                             ->columnSpanFull(),
-                        TextInput::make('vk_url')->label('Группа VK')->url()->maxLength(255)->placeholder('https://vk.com/...'),
-                        TextInput::make('instagram_url')->label('Instagram бренда')->url()->maxLength(255)->placeholder('https://instagram.com/...'),
                         TextInput::make('wildberries_url')->label('Магазин бренда на Wildberries')->url()->maxLength(255),
                         TextInput::make('ozon_url')->label('Магазин бренда на Ozon')->url()->maxLength(255),
                         TextInput::make('kaspi_url')->label('Магазин бренда на Kaspi.kz')->url()->maxLength(255)->placeholder('https://kaspi.kz/shop/...'),

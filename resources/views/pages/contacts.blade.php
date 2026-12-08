@@ -6,10 +6,11 @@
 @php
     use App\Models\Setting;
 
+    // Всё правится в админке: «Настройки сайта» → «Контакты и соцсети на сайте».
     $workHours = Setting::get('work_hours');
-    $telegram  = Setting::get('telegram_url');
-    $whatsapp  = Setting::get('whatsapp_url');
-    $email     = $seller?->email ?: Setting::get('manager_email');
+    $socials   = \App\Support\SiteContacts::socials();
+    $phone     = \App\Support\SiteContacts::phone($seller);
+    $email     = \App\Support\SiteContacts::email($seller);
 @endphp
 
 @section('content')
@@ -36,7 +37,7 @@
     <section class="site-container grid gap-12 py-16 md:grid-cols-2 md:gap-[clamp(55px,8vw,125px)] md:py-24">
         <div>
             <div class="eyebrow">Как написать</div>
-            <h2 class="section-title mt-6">Напишите<br>нам</h2>
+            <h2 class="section-title mt-6">Напишите <br>нам</h2>
 
             <ul class="mt-10 divide-y divide-line border-t border-ink">
                 @if ($email)
@@ -46,29 +47,31 @@
                     </li>
                 @endif
 
-                @if ($seller?->phone)
+                @if ($phone)
                     <li class="flex items-center justify-between gap-6 py-5">
                         <span class="text-[10px] uppercase tracking-[0.08em] text-muted">Телефон</span>
-                        <a href="tel:{{ preg_replace('/[^\d+]/', '', $seller->phone) }}" class="text-sm font-bold hover:text-green">
-                            {{ $seller->phone }}
+                        <a href="{{ \App\Support\SiteContacts::phoneHref($phone) }}" class="text-sm font-bold hover:text-green">
+                            {{ $phone }}
                         </a>
                     </li>
                 @endif
 
-                @foreach (['Telegram' => $telegram, 'WhatsApp' => $whatsapp] as $label => $url)
-                    @if ($url)
-                        <li class="flex items-center justify-between gap-6 py-5">
-                            <span class="text-[10px] uppercase tracking-[0.08em] text-muted">{{ $label }}</span>
-                            <a href="{{ $url }}" target="_blank" rel="noopener"
-                               class="text-sm font-bold hover:text-green">Написать</a>
-                        </li>
-                    @endif
+                @foreach ($socials as $key => $social)
+                    <li class="flex items-center justify-between gap-6 py-5">
+                        <span class="text-[10px] uppercase tracking-[0.08em] text-muted">{{ $social['label'] }}@if ($key === 'instagram_url')*@endif</span>
+                        <a href="{{ $social['url'] }}" target="_blank" rel="noopener"
+                           class="text-sm font-bold hover:text-green">{{ $social['messenger'] ? 'Написать' : 'Открыть' }}</a>
+                    </li>
                 @endforeach
             </ul>
 
+            @if (isset($socials['instagram_url']))
+                <p class="mt-4 text-[11px] leading-relaxed text-muted">* {{ \App\Support\SiteContacts::META_NOTE }}</p>
+            @endif
+
             {{-- Пустое состояние честнее выдуманных контактов: адрес почты
                  и ссылки на мессенджеры заполняются в настройках админки. --}}
-            @unless ($email || $seller?->phone || $telegram || $whatsapp)
+            @unless ($email || $phone || $socials)
                 <p class="mt-8 text-sm leading-relaxed text-muted">
                     Контакты появятся здесь после заполнения настроек сайта.
                 </p>
@@ -86,7 +89,7 @@
 
         <div class="self-start md:border-l md:border-line md:pl-8">
             <div class="eyebrow">Реквизиты</div>
-            <h2 class="section-title mt-6">Кто<br>продавец</h2>
+            <h2 class="section-title mt-6">Кто <br>продавец</h2>
 
             @if ($seller)
                 <dl class="legal-requisites mt-10">

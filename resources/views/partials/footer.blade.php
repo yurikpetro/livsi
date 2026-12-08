@@ -3,7 +3,7 @@
         <div>
             <div class="eyebrow text-paper/50">Косметика для дома и профессионалов</div>
             <h2 class="mt-6 footer-title">
-                Уход, который<br>подстраивается<br><span class="text-neon">под тебя.</span>
+                Уход, который <br>подстраивается <br><span class="text-neon">под тебя.</span>
             </h2>
             <p class="mt-6 max-w-sm text-xs text-paper/60 leading-relaxed">
                 LIVSI (ЛИВСИ) — официальный магазин бренда. Средства для понятного ежедневного ухода и точных профессиональных протоколов.
@@ -47,12 +47,21 @@
         <div>
             <div class="eyebrow text-paper/40">Соцсети и связь</div>
             <ul class="mt-5 space-y-3 text-xs text-paper/70">
-                @foreach (['telegram_url' => 'Telegram', 'vk_url' => 'VK', 'whatsapp_url' => 'WhatsApp'] as $setting => $label)
-                    @if (\App\Models\Setting::get($setting))<li><a href="{{ \App\Models\Setting::get($setting) }}" rel="noopener" target="_blank" class="hover:text-neon">{{ $label }} ↗</a></li>@endif
+                {{-- Всё правится в админке: «Настройки сайта» → «Контакты и соцсети на сайте». --}}
+                @php
+                    $footerSocials = \App\Support\SiteContacts::socials();
+                    $footerPhone = \App\Support\SiteContacts::phone($siteSeller);
+                    $footerEmail = \App\Support\SiteContacts::email($siteSeller);
+                @endphp
+                @foreach ($footerSocials as $key => $social)
+                    <li><a href="{{ $social['url'] }}" rel="noopener" target="_blank" class="hover:text-neon">{{ $social['label'] }}@if ($key === 'instagram_url')*@endif ↗</a></li>
                 @endforeach
-                <li>{{ $siteWorkHours }}</li>
-                @if ($siteSeller?->email)
-                    <li><a href="mailto:{{ $siteSeller->email }}" class="hover:text-neon">{{ $siteSeller->email }}</a></li>
+                @if ($siteWorkHours)<li>{{ $siteWorkHours }}</li>@endif
+                @if ($footerPhone)
+                    <li><a href="{{ \App\Support\SiteContacts::phoneHref($footerPhone) }}" class="hover:text-neon">{{ $footerPhone }}</a></li>
+                @endif
+                @if ($footerEmail)
+                    <li><a href="mailto:{{ $footerEmail }}" class="hover:text-neon">{{ $footerEmail }}</a></li>
                 @endif
                 <li><a href="{{ route('contacts') }}" class="hover:text-neon">Все контакты</a></li>
             </ul>
@@ -67,7 +76,10 @@
             {{ $siteSeller->legal_name }}@if ($siteSeller->inn), ИНН {{ $siteSeller->inn }}@endif
             @if ($siteSeller->ogrn), ОГРН{{ strlen((string) $siteSeller->ogrn) > 13 ? 'ИП' : '' }} {{ $siteSeller->ogrn }}@endif
             @if ($siteSeller->address)<br>{{ $siteSeller->address }}@endif
+            @if (isset($footerSocials['instagram_url']))<br>* {{ \App\Support\SiteContacts::META_NOTE }}@endif
         </div>
+    @elseif (isset($footerSocials['instagram_url']))
+        <div class="site-container border-t border-white/10 py-6 text-[11px] leading-relaxed text-paper/50">* {{ \App\Support\SiteContacts::META_NOTE }}</div>
     @endif
 
     <div class="site-container border-t border-white/10 py-6 flex flex-wrap gap-x-4 gap-y-2 justify-between text-[10px] uppercase tracking-[0.1em] text-paper/40">

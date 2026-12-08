@@ -32,7 +32,7 @@
                 <div class="eyebrow">Контрактное производство</div>
 
                 <h1 class="page-hero-title">
-                    Косметика<br>под вашим<br>брендом
+                    Косметика <br>под вашим <br>брендом
                 </h1>
 
                 <p class="page-hero-lede">
@@ -73,7 +73,7 @@
 
             <div class="order-1 self-center md:order-2">
                 <div class="eyebrow">Этапы проекта</div>
-                <h2 class="section-title mt-6">Как мы<br>работаем</h2>
+                <h2 class="section-title mt-6">Как мы <br>работаем</h2>
                 <p class="section-lede">
                     Начинаем с вашей задачи и последовательно доводим её до готового продукта.
                 </p>
@@ -98,7 +98,7 @@
 <div class="site-container lead-layout py-16 md:py-24">
             <div>
                 <div><span class="lead-eyebrow">Заявка на производство</span></div>
-                <h2 class="lead-title">Обсудить<br>проект</h2>
+                <h2 class="lead-title">Обсудить <br>проект</h2>
                 <p class="lead-lede">
                     Оставьте контакты и коротко опишите задачу. Менеджер свяжется
                     с вами и уточнит детали.
