@@ -26,12 +26,15 @@ class ProductVariant extends Model
         return $this->hasOne(StockQuota::class);
     }
 
-    /** Доступно к продаже с сайта: выделенная квота минус резервы и продажи. */
+    /**
+     * Доступно к продаже с сайта: выделенная квота минус резервы и продажи.
+     * Без цены (0 — «не назначена» в «Каталог → Цены») купить нельзя.
+     */
     public function available(): int
     {
         $quota = $this->quota;
 
-        if (! $quota) {
+        if (! $quota || (int) $this->price <= 0) {
             return 0;
         }
 

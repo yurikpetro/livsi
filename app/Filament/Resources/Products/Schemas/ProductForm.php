@@ -2,25 +2,33 @@
 
 namespace App\Filament\Resources\Products\Schemas;
 
-use App\Filament\Resources\ProductVariants\Schemas\ProductVariantForm;
 use App\Models\Product;
-use Filament\Actions\Action;
-use Filament\Forms\Components\DateTimePicker;
-use Filament\Forms\Components\Repeater;
+use App\Models\ProductLine;
+use App\Models\ProductVariant;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Html;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\HtmlString;
 
 /**
- * Карточка товара — главный экран, с которым работает заказчик.
+ * Редактор товара (ТЗ «Каталог», обновление 19): две колонки, 30 % — фото,
+ * 70 % — основная информация; внизу закреплённая панель «К списку товаров»
+ * и «Сохранить».
  *
- * Внутренний артикул относится к товару; артикулы вариантов задаются отдельно.
+ * У товара один артикул (вариант по умолчанию): артикул, объём и габариты
+ * пишутся в него, цена и остаток — в «Каталог → Цены» и «Каталог → Остатки».
+ * Поля, которых нет в форме (photos, line_ids, rec_1…3, *_cm), разбирает
+ * страница (Concerns\SavesProductEditor).
  */
 class ProductForm
 {
@@ -33,236 +41,257 @@ class ProductForm
     public static function configure(Schema $schema): Schema
     {
         return $schema
+            ->columns(10)
             ->components([
-                Section::make('Основное')
+                View::make('filament.products.editor-styles')->columnSpanFull(),
+
+                Section::make('Фотографии')
+                    ->columnSpan(['default' => 10, 'lg' => 3])
+                    ->extraAttributes(['class' => 'livsi-editor-photos'])
                     ->schema([
+                        View::make('filament.products.main-photo'),
+
+                        FileUpload::make('photos')
+                            ->label('Миниатюры')
+                            ->image()
+                            ->multiple()
+                            ->reorderable()
+                            ->appendFiles()
+                            ->panelLayout('grid')
+                            ->imagePreviewHeight('140')
+                            ->disk('public_images')
+                            ->directory('img/catalog')
+                            ->visibility('public')
+                            ->maxSize(8192)
+                            ->maxFiles(20)
+                            ->openable()
+                            // Не проверять файлы на диске: иначе фото, файла которого
+                            // не нашлось, молча выпало бы из списка и удалилось при сохранении.
+                            ->fetchFileInformation(false)
+                            ->extraAttributes(['class' => 'livsi-photo-grid'])
+                            ->helperText('Перетащите фото, чтобы поменять порядок: первое — главное, оно в каталоге и корзине. До 8 МБ, чистые кадры без инфографики.'),
+                    ]),
+
+                Section::make('Основная информация')
+                    ->columnSpan(['default' => 10, 'lg' => 7])
+                    ->schema([
+                        Grid::make(2)->schema([
+                            TextInput::make('sku')
+                                ->label('Артикул')
+                                ->required()
+                                ->maxLength(255)
+                                ->regex('/^[\w.\-]+$/u')
+                                ->validationMessages(['regex' => 'Артикул — латиница, цифры, точка, дефис, без пробелов. Например: MultiFoamCherry.'])
+                                ->unique(table: ProductVariant::class, column: 'sku', ignorable: fn (?Product $record) => $record?->defaultVariant())
+                                ->helperText('По нему товар ищется в «Ценах», «Остатках» и заказах.'),
+
+                            TextInput::make('sort')
+                                ->label('Приоритет на сайте')
+                                ->integer()
+                                ->minValue(0)
+                                ->maxValue(65535)
+                                ->default(100)
+                                ->required()
+                                ->helperText('Чем меньше число, тем выше товар в каталоге.'),
+                        ]),
+
+                        Grid::make(['default' => 1, 'md' => 4])->schema([
+                            Select::make('line_ids')
+                                ->label('Линейка')
+                                ->options(fn (): array => ProductLine::query()->orderBy('sort')->pluck('title', 'id')->all())
+                                ->multiple()
+                                ->maxItems(fn (Get $get): ?int => $get('is_bundle') ? null : 1)
+                                ->maxItemsMessage('Одна линейка. Несколько — только у набора: включите «Набор».')
+                                ->placeholder('Выбрать')
+                                ->columnSpan(['default' => 1, 'md' => 3])
+                                ->helperText(fn (Get $get): string => $get('is_bundle')
+                                    ? 'Набор виден во всех выбранных линейках.'
+                                    : 'У товара одна линейка. Несколько — только у набора.'),
+
+                            Toggle::make('is_bundle')
+                                ->label('Набор')
+                                ->live()
+                                ->inline(false)
+                                ->afterStateUpdated(function (Get $get, Set $set, bool $state): void {
+                                    // Сняли «Набор» — оставляем первую линейку.
+                                    if (! $state) {
+                                        $set('line_ids', array_slice((array) $get('line_ids'), 0, 1));
+                                    }
+                                }),
+                        ]),
+
                         TextInput::make('title')
-                            ->label('Название')
+                            ->label('Название товара')
                             ->required()
                             ->maxLength(255)
                             ->live(onBlur: true)
                             // Адрес подставляем только новому товару: у опубликованного
                             // смена адреса ломает ссылки и накопленную выдачу.
-                            ->afterStateUpdated(function (Get $get, ?string $state, callable $set, ?Product $record) {
+                            ->afterStateUpdated(function (?string $state, Set $set, ?Product $record): void {
                                 if (! $record && filled($state)) {
-                                    // Занят — свободный с -2, -3: руками буквы не дописываем.
                                     $set('slug', Product::uniqueSlug($state));
                                 }
                             }),
 
-                        TextInput::make('slug')
-                            ->label('Адрес страницы')
-                            ->required()
-                            ->maxLength(255)
-                            ->unique(ignoreRecord: true)
-                            ->regex(Product::SLUG_PATTERN)
-                            ->validationMessages(['regex' => 'Только латинские буквы, цифры и дефис, без пробелов. Например: multipenka-greipfrut-zhasmin.'])
-                            ->helperText('Часть адреса: /product/multipenka-greipfrut-zhasmin. Латиница, цифры и дефис. Если поменять, со старого адреса сайт сам будет вести на новый.'),
-
-                        TextInput::make('sku')
-                            ->label('Артикул')
-                            ->maxLength(255)
-                            ->unique(ignoreRecord: true)
-                            ->helperText('Для внутреннего учёта. На сайте не отображается.')
-                            ->columnSpanFull(),
-
                         Textarea::make('short_description')
                             ->label('Краткое описание')
                             ->rows(2)
-                            ->maxLength(500)
-                            ->columnSpanFull()
-                            ->helperText('Одна-две строки под названием в каталоге.'),
+                            ->maxLength(500),
 
-                        Select::make('badge')
-                            ->label('Бейдж')
-                            ->options(self::BADGES)
-                            ->placeholder('без бейджа')
-                            ->helperText('Показывается плашкой на карточке в каталоге.'),
-
-                        TextInput::make('sort')
-                            ->label('Порядок')
-                            ->numeric()
-                            ->default(0)
-                            ->required()
-                            ->helperText('Меньше — выше в списке.'),
-                    ])
-                    ->columns(2),
-
-                Section::make('Варианты товара')
-                    ->description('Добавляйте и редактируйте варианты здесь. Изменения сохраняются вместе с товаром.')
-                    ->schema([
-                        Repeater::make('variants')
-                            ->hiddenLabel()
-                            ->relationship()
-                            ->schema(ProductVariantForm::components(inline: true))
-                            ->defaultItems(0)
-                            ->addActionLabel('Добавить вариант')
-                            ->deleteAction(fn (Action $action): Action => $action->requiresConfirmation())
-                            ->collapsible()
-                            ->itemLabel(fn (array $state): string => collect([
-                                $state['option_volume'] ?? null,
-                                $state['option_aroma'] ?? null,
-                                $state['sku'] ?? null,
-                            ])->filter()->implode(' · ') ?: 'Новый вариант'),
-                    ])
-                    ->columnSpanFull(),
-
-                Section::make('Навигация по каталогу')
-                    ->description('Линейка и тип товара определяют его разделы в каталоге.')
-                    ->schema([
-                        Select::make('product_line_id')
-                            ->label('Линейка')
-                            ->relationship('line', 'title', fn (Builder $query): Builder => $query->orderBy('sort'))
-                            ->searchable()
-                            ->preload()
-                            ->placeholder('без линейки')
-                            ->helperText('У товара ровно одна линейка либо ни одной.'),
-
-                        Toggle::make('is_bundle')
-                            ->label('Набор')
-                            ->helperText('Состав набора задаётся отдельно.'),
-
-                    ])
-                    ->columns(2),
-
-                Section::make('Описание и состав')
-                    ->schema([
                         TextInput::make('aroma')
                             ->label('Аромат')
                             ->maxLength(255),
+
+                        TextInput::make('volume_ml')
+                            ->label('Объём (ml)')
+                            ->integer()
+                            ->minValue(1)
+                            ->maxValue(100000)
+                            ->suffix('ml'),
 
                         TextInput::make('effect')
                             ->label('Эффект')
                             ->maxLength(255),
 
-                        TextInput::make('shelf_life')
-                            ->label('Срок годности')
-                            ->maxLength(255)
-                            ->placeholder('24 месяца'),
-
                         Textarea::make('active_ingredients')
-                            ->label('Описание')
-                            ->rows(3)
-                            ->helperText('Подробное описание в карточке товара и быстром просмотре.')
-                            ->columnSpanFull(),
+                            ->label('Основное описание')
+                            ->rows(8),
 
                         Textarea::make('composition')
-                            ->label('Состав (INCI)')
+                            ->label('Состав')
                             ->rows(5)
-                            ->columnSpanFull()
-                            ->helperText('Полный состав по документации производителя. Придумывать нельзя: состав — обязательная маркировка.'),
+                            ->helperText('Полный состав по документации производителя (INCI).'),
 
                         Textarea::make('application')
-                            ->label('Применение')
-                            ->rows(4)
-                            ->columnSpanFull(),
-                    ])
-                    ->columns(3)
-                    ->collapsed(),
+                            ->label('Способ применения')
+                            ->rows(5),
 
-                Section::make('Рекомендации')
-                    ->schema([
-                        Toggle::make('auto_recommendations')
-                            ->label('Автоматический подбор рекомендаций')
-                            ->default(true)
-                            ->live()
-                            ->helperText('Сначала товары той же линейки, затем остальные. Выключите, чтобы выбрать рекомендации вручную.'),
-
-                        Select::make('recommended_product_ids')
-                            ->label('Рекомендуемые товары')
-                            ->multiple()
-                            ->searchable()
-                            ->allowHtml()
-                            ->afterContent(view('filament.forms.product-recommendation-styles'))
-                            ->placeholder('Название или артикул товара')
-                            ->searchPrompt('Введите название или артикул')
-                            ->searchDebounce(300)
-                            ->options(fn (?Product $record): array => self::recommendationOptions($record))
-                            ->getSearchResultsUsing(fn (string $search, ?Product $record): array => self::recommendationOptions($record, $search))
-                            ->getOptionLabelsUsing(fn (array $values, ?Product $record): array => self::recommendationProductLabels($record, $values))
-                            ->maxItems(3)
-                            ->nestedRecursiveRules([
-                                fn (?Product $record) => Rule::in(self::recommendationProducts($record)->pluck('id')->all()),
-                            ])
-                            ->visible(fn (Get $get): bool => ! $get('auto_recommendations'))
-                            ->helperText('Начните вводить название или внутренний артикул и выберите товар. До трёх товаров в порядке выбора. Пустой список скрывает рекомендации.'),
-                    ]),
-
-                Section::make('Публикация, налоги и SEO')
-                    ->schema([
-                        Toggle::make('is_active')
-                            ->label('Активен')
-                            ->default(true)
-                            ->helperText('Выключенный товар пропадает из каталога и поиска.'),
-
-                        DateTimePicker::make('published_at')
-                            ->label('Опубликован')
-                            ->seconds(false),
-
-                        TextInput::make('vat_rate')
-                            ->label('Ставка НДС, %')
+                        TextInput::make('shelf_life_years')
+                            ->label('Срок годности (лет)')
                             ->numeric()
-                            ->minValue(0)
-                            ->maxValue(100)
-                            ->step(0.01)
-                            // Пустая ставка не равна нулю: нулевая ставка — отдельный
-                            // осознанный случай, а пустое поле означает «не выяснили».
-                            ->helperText('Пусто — берётся ставка по умолчанию из настроек. Ноль ставится осознанно: это ставка 0 %, а не «не выяснили».'),
+                            ->minValue(0.1)
+                            ->maxValue(99)
+                            ->step(0.1)
+                            ->helperText('Например, 3 или 1,5. На сайте: «3 года», «1,5 года».'),
 
-                        TextInput::make('seo_title')
-                            ->label('SEO: заголовок')
-                            ->maxLength(255)
-                            ->columnSpanFull()
-                            ->helperText('Пусто — берётся название товара.'),
+                        Html::make(new HtmlString('<hr class="livsi-editor-divider">')),
 
-                        TextInput::make('seo_description')
-                            ->label('SEO: описание')
-                            ->maxLength(255)
-                            ->columnSpanFull()
-                            ->helperText('Пусто — берётся краткое описание.'),
-                    ])
-                    ->columns(3)
-                    ->collapsed(),
+                        Html::make(new HtmlString('<p class="livsi-editor-subheading">С этим товаром рекомендуем</p>')),
+
+                        ...array_map(fn (int $n): Select => self::recommendationField($n), [1, 2, 3]),
+
+                        Html::make(new HtmlString('<hr class="livsi-editor-divider">')),
+
+                        Html::make(new HtmlString('<p class="livsi-editor-subheading">Габариты упаковки</p>')),
+
+                        Grid::make(2)->schema([
+                            TextInput::make('length_cm')->label('Длина (см)')->numeric()->minValue(0.1)->step(0.1),
+                            TextInput::make('width_cm')->label('Ширина (см)')->numeric()->minValue(0.1)->step(0.1),
+                            TextInput::make('height_cm')->label('Высота (см)')->numeric()->minValue(0.1)->step(0.1),
+                            TextInput::make('weight_g')->label('Вес (грамм)')->integer()->minValue(1),
+                        ]),
+
+                        // Не из ТЗ, но без этого нельзя править адрес, бейдж и SEO:
+                        // свёрнуто внизу, чтобы не мешать.
+                        Section::make('Дополнительно: адрес страницы, бейдж, SEO, НДС')
+                            ->collapsed()
+                            ->compact()
+                            ->schema([
+                                TextInput::make('slug')
+                                    ->label('Адрес страницы')
+                                    ->required()
+                                    ->maxLength(255)
+                                    ->unique(ignoreRecord: true)
+                                    ->regex(Product::SLUG_PATTERN)
+                                    ->validationMessages(['regex' => 'Только латинские буквы, цифры и дефис, без пробелов. Например: multipenka-greipfrut-zhasmin.'])
+                                    ->helperText('Часть адреса: /product/multipenka-greipfrut-zhasmin. Если поменять, со старого адреса сайт сам будет вести на новый.'),
+
+                                Select::make('badge')
+                                    ->label('Бейдж')
+                                    ->options(self::BADGES)
+                                    ->placeholder('без бейджа'),
+
+                                TextInput::make('vat_rate')
+                                    ->label('Ставка НДС, %')
+                                    ->numeric()
+                                    ->minValue(0)
+                                    ->maxValue(100)
+                                    ->step(0.01)
+                                    ->helperText('Пусто — ставка по умолчанию из настроек.'),
+
+                                TextInput::make('seo_title')
+                                    ->label('SEO: заголовок')
+                                    ->maxLength(255)
+                                    ->helperText('Пусто — название товара.'),
+
+                                TextInput::make('seo_description')
+                                    ->label('SEO: описание')
+                                    ->maxLength(255)
+                                    ->helperText('Пусто — краткое описание.'),
+                            ]),
+                    ]),
             ]);
     }
 
-    /** @return array<int, string> */
-    private static function recommendationOptions(?Product $record, string $search = ''): array
+    /** Поле «Поиск по артикулу N»: до трёх рекомендаций, без текущего товара и повторов. */
+    private static function recommendationField(int $n): Select
     {
-        $search = mb_strtolower(trim($search));
+        $others = fn (Get $get): array => array_values(array_filter(array_map(
+            fn (int $i) => $get('rec_'.$i),
+            array_diff([1, 2, 3], [$n]),
+        )));
 
-        return self::recommendationProducts($record)
-            ->with('images')
-            ->get(['id', 'title', 'sku'])
-            ->filter(fn (Product $product): bool => $search === '' || str_contains(mb_strtolower($product->title.' '.$product->sku), $search))
-            ->take(50)
-            ->mapWithKeys(fn (Product $product): array => [
-                $product->id => view('filament.forms.product-recommendation-option', ['product' => $product])->render(),
-            ])
-            ->all();
+        return Select::make('rec_'.$n)
+            ->hiddenLabel()
+            ->placeholder('Поиск по артикулу '.$n)
+            ->searchable()
+            ->allowHtml()
+            ->live()
+            ->searchPrompt('Введите артикул или название')
+            ->noSearchResultsMessage('Не нашли такой товар')
+            ->getSearchResultsUsing(fn (string $search, Get $get, ?Product $record): array => self::recommendationOptions($record, $others($get), $search))
+            ->getOptionLabelUsing(fn ($value): ?string => ($product = Product::with(['images', 'variants'])->find($value))
+                ? view('filament.forms.product-recommendation-option', ['product' => $product, 'sku' => self::article($product)])->render()
+                : null)
+            ->rule(fn (Get $get, ?Product $record) => function (string $attribute, $value, \Closure $fail) use ($get, $record, $others): void {
+                if (blank($value)) {
+                    return;
+                }
+                if ($record && (int) $value === (int) $record->getKey()) {
+                    $fail('Нельзя рекомендовать сам товар.');
+                } elseif (in_array((int) $value, array_map('intval', $others($get)), true)) {
+                    $fail('Этот товар уже выбран в другом поле.');
+                }
+            });
     }
 
     /**
-     * @param  array<int, int|string>  $values
+     * @param  list<int|string>  $exclude
      * @return array<int, string>
      */
-    private static function recommendationProductLabels(?Product $record, array $values): array
+    private static function recommendationOptions(?Product $record, array $exclude, string $search): array
     {
-        return self::recommendationProducts($record)
-            ->whereKey($values)
-            ->get(['id', 'title', 'sku'])
+        $search = mb_strtolower(trim($search));
+
+        return Product::query()
+            ->with(['images', 'variants'])
+            ->when($record, fn (Builder $query): Builder => $query->whereKeyNot($record->getKey()))
+            ->whereKeyNot($exclude)
+            ->orderBy('sort')
+            ->orderBy('title')
+            ->get()
+            ->filter(fn (Product $product): bool => $search === ''
+                || str_contains(mb_strtolower($product->title.' '.$product->sku.' '.self::article($product)), $search))
+            ->take(30)
             ->mapWithKeys(fn (Product $product): array => [
-                $product->id => e($product->title.($product->sku ? ' · '.$product->sku : '')),
+                $product->id => view('filament.forms.product-recommendation-option', ['product' => $product, 'sku' => self::article($product)])->render(),
             ])
             ->all();
     }
 
-    /** @return Builder<Product> */
-    private static function recommendationProducts(?Product $record): Builder
+    /** Артикул товара — артикул варианта по умолчанию (по нему цены, остатки, заказы). */
+    public static function article(Product $product): ?string
     {
-        return Product::active()
-            ->when($record, fn (Builder $query): Builder => $query->whereKeyNot($record->getKey()))
-            ->orderBy('sort')
-            ->orderBy('id');
+        return $product->defaultVariant()?->sku ?: $product->sku;
     }
 }

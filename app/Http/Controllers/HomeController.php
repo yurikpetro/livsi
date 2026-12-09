@@ -16,7 +16,7 @@ class HomeController extends Controller
             'lines' => ProductLine::active()->orderBy('sort')->get(),
             'products' => Product::active()
                 ->with(['line', 'images', 'variants.quota'])
-                ->orderBy('sort')
+                ->byPriority()
                 ->get(),
             'reviews' => Review::homepageBlock(),
             'ugc' => UgcItem::where('is_active', true)->with(['product.line', 'product.images', 'product.variants.quota'])->orderBy('sort')->get(),

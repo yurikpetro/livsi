@@ -96,9 +96,10 @@ class CatalogQuery
     public function facets(): array
     {
         return [
-            'line' => ProductLine::active()->orderBy('sort')
-                ->withCount(['products' => fn ($q) => $this->applyFilters($q, except: 'line')])
-                ->get(),
+            // Наборы стоят и в дополнительных линейках — считаем их там тоже.
+            'line' => ProductLine::active()->orderBy('sort')->get()
+                ->each(fn (ProductLine $line) => $line->setAttribute('products_count',
+                    $this->applyFilters(Product::query(), except: 'line')->inLine($line->id)->count())),
 
             'purpose' => Purpose::where('is_active', true)->orderBy('sort')
                 ->withCount(['products' => fn ($q) => $this->applyFilters($q, except: 'purpose')])
@@ -246,7 +247,7 @@ class CatalogQuery
         }
 
         if ($this->line && $except !== 'line') {
-            $query->whereHas('line', fn ($q) => $q->where('code', $this->line));
+            $query->inLineCode($this->line);
         }
 
         if ($this->purposes && $except !== 'purpose') {
@@ -303,14 +304,19 @@ class CatalogQuery
         $cheapest = ProductVariant::select('price')
             ->whereColumn('product_variants.product_id', 'products.id')
             ->where('is_active', true)
+            ->where('price', '>', 0)
             ->orderBy('price')
             ->limit(1);
+        // Товары без цены (её ещё не задали в «Каталог → Ценах») — в конце списка.
+        if (in_array($this->sort, ['price_asc', 'price_desc'], true)) {
+            $query->orderByRaw('('.$cheapest->toSql().') is null', $cheapest->getBindings());
+        }
 
         match ($this->sort) {
             'price_asc' => $query->orderBy($cheapest),
             'price_desc' => $query->orderByDesc($cheapest),
             'rating' => $query->orderByDesc('rating'),
-            default => $this->q !== '' ? $this->orderByRelevance($query) : $query->orderBy('sort'),
+            default => $this->q !== '' ? $this->orderByRelevance($query) : $query->byPriority(),
         };
     }
 
@@ -337,6 +343,6 @@ class CatalogQuery
         if ($checks !== []) {
             $query->orderByRaw('case when '.implode(' or ', $checks).' then 0 else 1 end', $bindings);
         }
-        $query->orderBy('sort');
+        $query->byPriority();
     }
 }

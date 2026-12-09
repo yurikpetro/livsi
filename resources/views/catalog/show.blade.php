@@ -145,7 +145,7 @@
                     </dl>
 
                     <div class="mt-6 flex flex-wrap items-center gap-4 md:mt-8 md:gap-6">
-                        <span class="text-3xl font-black">{{ Money::rub($variant?->price) }}</span>
+                        @if (($variant?->price ?? 0) > 0)<span class="text-3xl font-black">{{ Money::rub($variant->price) }}</span>@endif
                         <button type="submit"
                                 @disabled(! $product->isAvailable())
                                 class="btn btn-neon flex-1 disabled:cursor-not-allowed disabled:opacity-40">

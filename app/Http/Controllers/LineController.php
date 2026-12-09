@@ -22,9 +22,9 @@ class LineController extends Controller
             'line' => $line,
             'isPro' => false,
             'products' => Product::active()
-                ->where('product_line_id', $line->id)
+                ->inLine($line->id)
                 ->with(['line', 'images', 'variants.quota'])
-                ->orderBy('sort')
+                ->byPriority()
                 ->get(),
         ]);
     }
@@ -38,7 +38,7 @@ class LineController extends Controller
             'products' => Product::active()
                 ->professional()
                 ->with(['line', 'images', 'variants.quota'])
-                ->orderBy('sort')
+                ->byPriority()
                 ->get(),
         ]);
     }

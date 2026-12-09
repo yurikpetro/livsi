@@ -68,8 +68,9 @@ class AdminSaveTest extends TestCase
             ->call('save')
             ->assertHasNoFormErrors();
 
+        // «Артикул» в редакторе (обновление 19) — артикул варианта: по нему цены, остатки и заказы.
         $this->assertSame('Скраб для тела обновлённый', $product->fresh()->title);
-        $this->assertSame('LIVSI-PRODUCT-001', $product->fresh()->sku);
+        $this->assertSame('LIVSI-PRODUCT-001', $product->fresh()->defaultVariant()->sku);
         $this->assertSame('Подробное описание скраба.', $product->fresh()->active_ingredients);
     }
 
@@ -98,7 +99,7 @@ class AdminSaveTest extends TestCase
         $line = ProductLine::where('code', 'warm')->firstOrFail();
 
         Livewire::test(EditProduct::class, ['record' => $product->getRouteKey()])
-            ->fillForm(['product_line_id' => $line->id])
+            ->fillForm(['line_ids' => [$line->id]])
             ->call('save')
             ->assertHasNoFormErrors();
 
@@ -165,25 +166,29 @@ class AdminSaveTest extends TestCase
     public function test_product_sku_must_be_unique(): void
     {
         $product = Product::where('slug', 'skrab-dlya-tela')->firstOrFail();
-        $product->update(['sku' => 'INTERNAL-001']);
         $other = Product::whereKeyNot($product->id)->firstOrFail();
 
         Livewire::test(EditProduct::class, ['record' => $other->getRouteKey()])
-            ->fillForm(['sku' => 'INTERNAL-001'])
+            ->fillForm(['sku' => $product->defaultVariant()->sku])
             ->call('save')
             ->assertHasFormErrors(['sku' => 'unique']);
-
-        $this->assertNull($other->fresh()->sku);
     }
 
-    public function test_product_can_be_created_without_an_internal_sku(): void
+    /** Артикул обязателен: без него товар не попадёт в «Цены» и «Остатки». Внутренний артикул товара не трогается. */
+    public function test_new_product_needs_an_article_and_keeps_no_internal_sku(): void
     {
         Livewire::test(CreateProduct::class)
             ->fillForm(['title' => 'Новая пенка', 'slug' => 'new-foam', 'sku' => null])
             ->call('create')
+            ->assertHasFormErrors(['sku' => 'required']);
+
+        Livewire::test(CreateProduct::class)
+            ->fillForm(['title' => 'Новая пенка', 'slug' => 'new-foam', 'sku' => 'NewFoam200'])
+            ->call('create')
             ->assertHasNoFormErrors();
 
         $this->assertDatabaseHas('products', ['slug' => 'new-foam', 'sku' => null]);
+        $this->assertDatabaseHas('product_variants', ['sku' => 'NewFoam200', 'price' => 0]);
     }
 
     public function test_new_product_gets_a_slug_from_its_title(): void

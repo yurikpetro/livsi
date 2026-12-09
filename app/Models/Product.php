@@ -27,6 +27,7 @@ class Product extends Model
         'is_bundle' => 'boolean',
         'is_active' => 'boolean',
         'rating' => 'float',
+        'shelf_life_years' => 'float',
         'vat_rate' => 'float',
         'published_at' => 'datetime',
     ];
@@ -34,7 +35,10 @@ class Product extends Model
     protected static function booted(): void
     {
         static::saving(function (Product $product): void {
-            if ($product->isDirty('shelf_life')) {
+            // Срок годности вводится числом лет; текст для сайта собираем из него.
+            if ($product->isDirty('shelf_life_years') && $product->shelf_life_years !== null) {
+                $product->shelf_life = self::shelfLifeText((float) $product->shelf_life_years);
+            } elseif ($product->isDirty('shelf_life')) {
                 $product->shelf_life = self::normalizeShelfLife($product->shelf_life);
             }
             if (! $product->exists || $product->isDirty('product_line_id')) {
@@ -60,6 +64,39 @@ class Product extends Model
         return $this->belongsTo(ProductLine::class, 'product_line_id');
     }
 
+    /**
+     * Дополнительные линейки набора: основная — в product_line_id, остальные здесь.
+     * Набор виден во всех своих линейках.
+     */
+    public function extraLines(): BelongsToMany
+    {
+        return $this->belongsToMany(ProductLine::class, 'product_extra_lines');
+    }
+
+    /** Товары линейки: основная линейка или одна из дополнительных (у набора). */
+    public function scopeInLine(Builder $query, int $lineId): Builder
+    {
+        return $query->where(fn (Builder $query): Builder => $query
+            ->where('products.product_line_id', $lineId)
+            ->orWhereHas('extraLines', fn (Builder $line): Builder => $line->whereKey($lineId)));
+    }
+
+    /** То же по коду линейки — для фильтра каталога ?line=fresh. */
+    public function scopeInLineCode(Builder $query, string $code): Builder
+    {
+        return $query->where(fn (Builder $query): Builder => $query
+            ->whereHas('line', fn (Builder $line): Builder => $line->where('code', $code))
+            ->orWhereHas('extraLines', fn (Builder $line): Builder => $line->where('code', $code)));
+    }
+
+    /**
+     * Порядок на сайте: «Приоритет» (меньше — выше), при равном — по названию.
+     */
+    public function scopeByPriority(Builder $query): Builder
+    {
+        return $query->orderBy('products.sort')->orderBy('products.title');
+    }
+
     public function isProfessional(): bool
     {
         return $this->line?->isProfessional() || $this->is_pro;
@@ -70,6 +107,7 @@ class Product extends Model
     {
         return $query->where(fn (Builder $query): Builder => $query
             ->whereHas('line', fn (Builder $line): Builder => $line->whereIn('code', ProductLine::PROFESSIONAL_CODES))
+            ->orWhereHas('extraLines', fn (Builder $line): Builder => $line->whereIn('code', ProductLine::PROFESSIONAL_CODES))
             ->orWhere('is_pro', true));
     }
 
@@ -153,10 +191,13 @@ class Product extends Model
             ->all());
     }
 
-    /** Минимальная цена среди активных вариантов, в копейках. */
+    /**
+     * Минимальная цена среди активных вариантов, в копейках. Цена 0 — «не
+     * назначена» (новый товар до «Каталог → Цены»), её не показываем.
+     */
     public function priceFrom(): ?int
     {
-        return $this->variants->where('is_active', true)->min('price');
+        return $this->variants->where('is_active', true)->where('price', '>', 0)->min('price');
     }
 
     /** Есть ли хоть один вариант, доступный к продаже из квоты сайта. */
@@ -262,6 +303,29 @@ class Product extends Model
         // С 18.6 — без служебных слов («для», «с»), «ё» как «е»; формы слов,
         // синонимы и раскладку добавляет SmartSearch::variants при поиске.
         return SmartSearch::terms($query);
+    }
+
+    /** «3 года», «1,5 года», «5 лет», «1 год» — для страницы товара. */
+    public static function shelfLifeText(float $years): string
+    {
+        $years = round($years, 1);
+        if (floor($years) != $years) {
+            return str_replace('.', ',', (string) $years).' года';
+        }
+
+        return Plural::ru((int) $years, 'год', 'года', 'лет');
+    }
+
+    /** Лет из текста срока: «36 месяцев» → 3, «18 мес.» → 1,5, «2 года» → 2. Иначе null. */
+    public static function shelfLifeYearsFromText(string $text): ?float
+    {
+        if (! preg_match('/^\s*(\d+(?:[.,]\d+)?)\s*(мес|год|лет)/iu', $text, $m)) {
+            return null;
+        }
+        $number = (float) str_replace(',', '.', $m[1]);
+        $years = str_starts_with(mb_strtolower($m[2]), 'мес') ? $number / 12 : $number;
+
+        return $years > 0 && $years < 1000 ? round($years, 1) : null;
     }
 
     /**

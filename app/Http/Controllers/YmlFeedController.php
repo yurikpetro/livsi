@@ -70,7 +70,9 @@ class YmlFeedController extends Controller
         foreach ($products as $product) {
             $pictures = $product->images->sortByDesc('is_primary')->unique('path')->take(10)
                 ->map(fn ($image): string => self::absolute($root, $image->path))->values();
-            foreach ($product->variants as $variant) {
+            // Без цены (новый товар до «Каталог → Цены») в фид не отдаём:
+            // предложение с ценой 0 Яндекс отклонит.
+            foreach ($product->variants->where('price', '>', 0) as $variant) {
                 self::offer($w, $root, $product, $variant, $pictures->all());
             }
         }
