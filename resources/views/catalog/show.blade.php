@@ -146,6 +146,10 @@
 
                     <div class="mt-6 flex flex-wrap items-center gap-4 md:mt-8 md:gap-6">
                         @if (($variant?->price ?? 0) > 0)<span class="text-3xl font-black">{{ Money::rub($variant->price) }}</span>@endif
+                        @if ($variant?->oldPrice())
+                            <span class="text-lg text-muted line-through">{{ Money::rub($variant->oldPrice()) }}</span>
+                            <span style="background: #111111; color: #ffffff; padding: 3px 8px; font-size: 12px; font-weight: 800">{{ $variant->discountLabel() ?? '−'.Money::rub($variant->oldPrice() - $variant->price) }}</span>
+                        @endif
                         <button type="submit"
                                 @disabled(! $product->isAvailable())
                                 class="btn btn-neon flex-1 disabled:cursor-not-allowed disabled:opacity-40">

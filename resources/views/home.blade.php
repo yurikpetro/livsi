@@ -129,7 +129,7 @@
                                         <div class="ugc-slide" data-ugc-slide role="group" aria-label="Кадр {{ $loop->iteration }} из {{ count($media) }}">
                                             @if ($frame['type'] === 'video')
                                                 <div class="ugc-player" x-data="{ playing: false, failed: false }">
-                                                    <video x-ref="video" preload="none" playsinline loop poster="{{ asset($item->image_path) }}" x-on:pause="playing = false" x-on:play="playing = true" x-on:error="failed = true" aria-label="{{ $item->alt ?: 'Ролик LIVSI' }}">
+                                                    <video x-ref="video" preload="none" playsinline loop poster="{{ \App\Support\Media::src($item->image_path, 800) }}" x-on:pause="playing = false" x-on:play="playing = true" x-on:error="failed = true" aria-label="{{ $item->alt ?: 'Ролик LIVSI' }}">
                                                         <source src="{{ asset($frame['path']) }}" type="{{ str_ends_with(strtolower($frame['path']), '.webm') ? 'video/webm' : 'video/mp4' }}">
                                                     </video>
                                                     <button type="button" class="ugc-play" x-show="!playing && !failed" x-on:click="$refs.video.play().catch(() => { failed = true })" aria-label="Смотреть ролик: {{ $item->alt ?: 'LIVSI' }}"><span aria-hidden="true">▶</span></button>

@@ -47,6 +47,14 @@ class EditProduct extends EditRecord
     }
 
     /** @param Product $record */
+    /** Цена, скидка и остаток проверяются до записи — ошибка у своего поля. */
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        $this->validatePricing($data);
+
+        return $data;
+    }
+
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
         $record->update($this->productAttributes($data, $record));

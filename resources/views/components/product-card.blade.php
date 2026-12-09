@@ -67,7 +67,7 @@
             @endif
 
             <div class="flex items-center justify-between gap-2 border-t border-line">
-                <span class="product-card-price">{{ Money::rub($product->priceFrom()) }}</span>
+                <span class="product-card-price">{{ Money::rub($product->priceFrom()) }}@if ($variant?->oldPrice() && $variant->price === $product->priceFrom())<s style="margin-left: 6px; font-weight: 400; opacity: .5">{{ Money::rub($variant->oldPrice()) }}</s>@endif</span>
 
                 @if ($available && $variant)
                     {{-- Предвыбираем доступный вариант; объём и аромат

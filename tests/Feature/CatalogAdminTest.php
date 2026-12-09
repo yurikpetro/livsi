@@ -2,8 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Filament\Pages\Catalog\CatalogPrices;
-use App\Filament\Pages\Catalog\CatalogStock;
 use App\Filament\Resources\Products\Pages\CreateProduct;
 use App\Filament\Resources\Products\Pages\EditProduct;
 use App\Filament\Resources\Products\Pages\ListProducts;
@@ -12,8 +10,12 @@ use App\Models\ProductLine;
 use App\Models\ProductVariant;
 use App\Models\StockQuota;
 use App\Models\User;
+use App\Services\SiteStockService;
+use App\Support\ImageDerivatives;
+use App\Support\Media;
 use Database\Seeders\CatalogSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -37,22 +39,25 @@ class CatalogAdminTest extends TestCase
         $this->actingAs(User::factory()->create(['is_admin' => true]));
     }
 
-    public function test_list_shows_only_photo_title_article_line_and_edit(): void
+    public function test_list_shows_article_line_price_discount_stock_and_status(): void
     {
         $product = Product::where('slug', 'skrab-dlya-tela')->firstOrFail();
+        $variant = $product->defaultVariant();
+        $variant->applyPricing(129000, ProductVariant::DISCOUNT_PERCENT, 10, null);
+        $variant->save();
 
         Livewire::test(ListProducts::class)
-            ->assertCanSeeTableRecords([$product])
-            ->assertTableColumnExists('primary_image')
-            ->assertTableColumnExists('title')
-            ->assertTableColumnExists('article')
-            ->assertTableColumnExists('lines')
-            ->assertTableColumnDoesNotExist('is_active')
-            ->assertTableColumnDoesNotExist('badge')
-            ->assertSee($product->defaultVariant()->sku);
+            ->assertSee($product->title)
+            ->assertSee($variant->sku)
+            ->assertSee('−10 %')
+            ->assertSee('1 161')
+            ->assertSee('В продаже');
+
+        $this->get('/admin/products')->assertOk()->assertSee($variant->sku);
+        $this->get('/admin/catalog/prices')->assertNotFound();
     }
 
-    public function test_new_product_is_published_and_its_article_appears_in_prices_and_stock(): void
+    public function test_new_product_is_published_and_its_article_appears_in_the_list(): void
     {
         $line = ProductLine::where('code', 'warm')->firstOrFail();
 
@@ -84,8 +89,19 @@ class CatalogAdminTest extends TestCase
 
         // Без цены товар на сайте виден, но купить его нельзя.
         $this->get('/product/'.$product->slug)->assertOk()->assertSee('Нет в наличии');
-        $this->get('/admin/catalog/prices')->assertOk()->assertSee('TestFoam100');
-        $this->get('/admin/catalog/stock')->assertOk()->assertSee('TestFoam100');
+        Livewire::test(ListProducts::class)->assertSee('TestFoam100')->assertSee('Нет цены');
+    }
+
+    public function test_new_product_can_get_price_discount_and_stock_right_away(): void
+    {
+        Livewire::test(CreateProduct::class)
+            ->fillForm(['sku' => 'TestCream50', 'title' => 'Тестовый крем', 'price_rub' => '450', 'discount_value' => '50', 'discount_kind' => 'amount', 'stock' => '5'])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $variant = ProductVariant::where('sku', 'TestCream50')->sole();
+        $this->assertSame([40000, 45000, 'amount', 5000, 5], [$variant->price, $variant->compare_at_price, $variant->discount_kind, $variant->discount_value, $variant->available()]);
+        $this->get('/product/'.$variant->product->slug)->assertOk()->assertSee('Добавить в корзину')->assertSee('450');
     }
 
     /** Файлов фото в тестах на диске нет — так проверяется, что фото без найденного файла не пропадают. */
@@ -183,44 +199,148 @@ class CatalogAdminTest extends TestCase
         $this->get('/catalog')->assertOk()->assertSeeInOrder([$last->title, $first->title]);
     }
 
-    public function test_prices_are_saved_in_rubles_and_cannot_be_negative(): void
+    public function test_mass_edit_saves_price_percent_discount_and_stock_only_for_changed_rows(): void
     {
         $variant = Product::where('slug', 'skrab-dlya-tela')->firstOrFail()->defaultVariant();
+        $variant->quota->update(['allocated' => 25, 'reserved' => 3, 'sold' => 2]);
         $other = ProductVariant::whereKeyNot($variant->id)->firstOrFail();
-        $otherPrice = $other->price;
+        $otherState = [$other->price, $other->compare_at_price, $other->quota?->allocated];
 
-        Livewire::test(CatalogPrices::class)
+        Livewire::test(ListProducts::class)
             ->call('startEditing')
-            ->set("values.{$variant->id}", '-5')
+            ->assertSet("values.{$variant->id}.stock", '20')
+            ->set("values.{$variant->id}.price", '-5')
+            ->set("values.{$variant->id}.stock", '1.5')
             ->call('save')
-            ->assertHasErrors(["values.{$variant->id}"])
-            ->set("values.{$variant->id}", '1 290,50')
+            ->assertHasErrors(["values.{$variant->id}.price", "values.{$variant->id}.stock"])
+            ->set("values.{$variant->id}.price", '1 290')
+            ->set("values.{$variant->id}.discount", '10')
+            ->set("values.{$variant->id}.kind", 'percent')
+            ->set("values.{$variant->id}.stock", '7')
             ->call('save')
             ->assertHasNoErrors()
             ->assertSet('editing', false);
 
-        $this->assertSame(129050, $variant->fresh()->price);
-        $this->assertSame($otherPrice, $other->fresh()->price);
+        $variant->refresh();
+        $quota = StockQuota::where('product_variant_id', $variant->id)->sole();
+        $this->assertSame([116100, 129000, 'percent', 10], [$variant->price, $variant->compare_at_price, $variant->discount_kind, $variant->discount_value]);
+        $this->assertSame([12, 3, 2, 7], [$quota->allocated, $quota->reserved, $quota->sold, $quota->available()]);
+        $this->assertDatabaseHas('stock_quota_movements', ['stock_quota_id' => $quota->id, 'type' => 'adjust', 'qty' => -13]);
+        $other->refresh();
+        $this->assertSame($otherState, [$other->price, $other->compare_at_price, $other->quota?->allocated]);
     }
 
-    public function test_stock_is_set_as_available_keeping_reserves_and_sales(): void
+    public function test_discount_in_rubles_must_be_less_than_the_price(): void
     {
         $variant = Product::where('slug', 'skrab-dlya-tela')->firstOrFail()->defaultVariant();
-        $variant->quota->update(['allocated' => 25, 'reserved' => 3, 'sold' => 2]);
 
-        Livewire::test(CatalogStock::class)
+        Livewire::test(ListProducts::class)
             ->call('startEditing')
-            ->assertSet("values.{$variant->id}", '20')
-            ->set("values.{$variant->id}", '1.5')
+            ->set("values.{$variant->id}.price", '1290')
+            ->set("values.{$variant->id}.kind", 'amount')
+            ->set("values.{$variant->id}.discount", '1290')
             ->call('save')
-            ->assertHasErrors(["values.{$variant->id}"])
-            ->set("values.{$variant->id}", '7')
+            ->assertHasErrors(["values.{$variant->id}.discount"])
+            ->set("values.{$variant->id}.discount", '90,50')
             ->call('save')
             ->assertHasNoErrors();
 
-        $quota = StockQuota::where('product_variant_id', $variant->id)->sole();
-        $this->assertSame([12, 3, 2, 7], [$quota->allocated, $quota->reserved, $quota->sold, $quota->available()]);
-        $this->assertDatabaseHas('stock_quota_movements', ['stock_quota_id' => $quota->id, 'type' => 'adjust', 'qty' => -13]);
+        $variant->refresh();
+        $this->assertSame([119950, 129000, 'amount', 9050], [$variant->price, $variant->compare_at_price, $variant->discount_kind, $variant->discount_value]);
+        $this->get('/product/skrab-dlya-tela')->assertOk()->assertSee('1 199,50')->assertSee('1 290');
+        $this->get('/yml.xml')->assertOk()->assertSee('<oldprice>1290</oldprice>', false);
+    }
+
+    public function test_bulk_discount_for_selected_rows_with_last_day(): void
+    {
+        $ids = Product::whereIn('slug', ['skrab-dlya-tela', 'multipenka-dlya-ruk-i-stop'])->get()->map(fn (Product $p) => (string) $p->defaultVariant()->id)->all();
+        $until = now('Europe/Moscow')->addDays(3)->toDateString();
+        $before = ProductVariant::whereIn('id', $ids)->pluck('price', 'id');
+
+        Livewire::test(ListProducts::class)
+            ->set('selected', $ids)
+            ->set('bulkKind', 'discount_percent')
+            ->set('bulkValue', '15')
+            ->set('bulkUntil', $until)
+            ->call('applyBulk')
+            ->assertSet('editing', true)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        foreach (ProductVariant::whereIn('id', $ids)->get() as $variant) {
+            $this->assertSame($before[$variant->id], $variant->compare_at_price);
+            $this->assertSame(ProductVariant::salePrice($before[$variant->id], 'percent', 15), $variant->price);
+            $this->assertSame($until, $variant->discount_until->toDateString());
+        }
+    }
+
+    public function test_discount_ends_by_itself_after_its_last_day(): void
+    {
+        $variant = Product::where('slug', 'skrab-dlya-tela')->firstOrFail()->defaultVariant();
+        $variant->applyPricing(30000, ProductVariant::DISCOUNT_PERCENT, 15, now('Europe/Moscow')->subDay()->toDateString());
+        $variant->save();
+        $running = Product::where('slug', 'multipenka-dlya-ruk-i-stop')->firstOrFail()->defaultVariant();
+        $running->applyPricing(30000, ProductVariant::DISCOUNT_PERCENT, 15, now('Europe/Moscow')->toDateString());
+        $running->save();
+
+        $this->artisan('catalog:end-discounts')->assertSuccessful();
+
+        $variant->refresh();
+        $running->refresh();
+        $this->assertSame([30000, null, null], [$variant->price, $variant->compare_at_price, $variant->discount_kind]);
+        $this->assertSame([25500, 30000], [$running->price, $running->compare_at_price]);
+    }
+
+    public function test_editor_sets_price_discount_and_stock_and_keeps_them_when_untouched(): void
+    {
+        $product = Product::where('slug', 'skrab-dlya-tela')->firstOrFail();
+        $variant = $product->defaultVariant();
+
+        Livewire::test(EditProduct::class, ['record' => $product->getRouteKey()])
+            ->fillForm(['price_rub' => '500', 'discount_value' => '95', 'discount_kind' => 'percent'])
+            ->call('save')
+            ->assertHasFormErrors(['discount_value']);
+
+        Livewire::test(EditProduct::class, ['record' => $product->getRouteKey()])
+            ->fillForm(['price_rub' => '500', 'discount_value' => '20', 'discount_kind' => 'percent', 'stock' => '12'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $variant->refresh();
+        $this->assertSame([40000, 50000, 12], [$variant->price, $variant->compare_at_price, $variant->available()]);
+
+        // Кто-то поменял остаток в списке, пока карточка была открыта: правка описания его не затирает.
+        $page = Livewire::test(EditProduct::class, ['record' => $product->getRouteKey()])
+            ->assertFormSet(['price_rub' => '500', 'discount_value' => '20', 'stock' => '12']);
+        app(SiteStockService::class)->setAvailable($variant->id, 30, 'тест');
+        $page->fillForm(['short_description' => 'Новое'])->call('save')->assertHasNoFormErrors();
+
+        $variant->refresh();
+        $this->assertSame([40000, 30], [$variant->price, $variant->available()]);
+    }
+
+    public function test_photos_from_the_admin_get_light_copies(): void
+    {
+        if (! ImageDerivatives::available()) {
+            $this->markTestSkipped('нет GD с WebP');
+        }
+        $public = sys_get_temp_dir().'/livsi-public-'.uniqid();
+        File::ensureDirectoryExists($public.'/img/catalog');
+        app()->usePublicPath($public);
+        $image = imagecreatetruecolor(1800, 2400);
+        imagefill($image, 0, 0, (int) imagecolorallocate($image, 200, 220, 90));
+        imagepng($image, $public.'/img/catalog/big.png');
+        Product::where('slug', 'skrab-dlya-tela')->firstOrFail()->images()->create(['path' => 'img/catalog/big.png', 'sort' => 99]);
+        Media::flush();
+
+        $this->artisan('images:optimize')->assertSuccessful();
+
+        Media::flush();
+        $this->assertTrue(Media::has('img/catalog/big.png'));
+        $this->assertStringContainsString('img/derived/catalog/big-800.webp', Media::src('img/catalog/big.png', 800));
+        $this->assertFileExists($public.'/img/derived/catalog/big-400.webp');
+        File::deleteDirectory($public);
+        Media::flush();
     }
 
     public function test_product_is_buyable_only_with_price_and_stock(): void

@@ -30,3 +30,7 @@ Schedule::command('analytics:token')->dailyAt('01:40')->withoutOverlapping(10);
 // SEO-автопилот — каждое утро в 06:10 МСК; недельная сводка — по понедельникам в 09:40 МСК.
 Schedule::command('seo:autopilot')->dailyAt('03:10')->withoutOverlapping(30);
 Schedule::command('seo:weekly')->weeklyOn(1, '06:40')->withoutOverlapping(10);
+// Скидки с последним днём в прошлом (по Москве) снимаются сами: цена возвращается к прежней.
+Schedule::command('catalog:end-discounts')->hourlyAt(5)->withoutOverlapping(10);
+// Фото, загруженные из админки (товары, отзывы, «Ты и LIVSI»), получают лёгкие WebP/JPEG-копии.
+Schedule::command('images:optimize')->everyTenMinutes()->withoutOverlapping(30)->runInBackground();

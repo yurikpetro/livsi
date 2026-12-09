@@ -53,7 +53,7 @@
                     </div>
 
                     @if ($main->image_path)
-                        <img src="{{ asset($main->image_path) }}" alt="{{ $main->product?->title ?? $main->author }}" loading="lazy">
+                        <img src="{{ \App\Support\Media::src($main->image_path) }}" @if ($set = \App\Support\Media::srcset($main->image_path, 'webp')) srcset="{{ $set }}" sizes="(min-width: 1024px) 40vw, 90vw" @endif alt="{{ $main->product?->title ?? $main->author }}" loading="lazy" decoding="async">
                     @endif
                 </article>
 
@@ -79,7 +79,7 @@
 
                         <div class="review-media">
                             @if ($side->image_path)
-                                <img src="{{ asset($side->image_path) }}" alt="{{ $side->product?->title ?? $side->author }}" loading="lazy">
+                                <img src="{{ \App\Support\Media::src($side->image_path, 800) }}" @if ($set = \App\Support\Media::srcset($side->image_path, 'webp')) srcset="{{ $set }}" sizes="(min-width: 1024px) 20vw, 45vw" @endif alt="{{ $side->product?->title ?? $side->author }}" loading="lazy" decoding="async">
                             @endif
                         </div>
                     </article>

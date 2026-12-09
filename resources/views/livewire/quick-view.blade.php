@@ -44,7 +44,7 @@
                             <button class="gallery-next" type="button" x-on:click="photo = (photo + 1) % {{ $photos->count() }}" aria-label="Следующее фото">›</button>
                             <div class="gallery-thumbs" aria-label="Фотографии товара">
                                 @foreach ($photos as $photo)
-                                    <button type="button" x-on:click="photo = {{ $loop->index }}" x-bind:aria-pressed="photo === {{ $loop->index }}" aria-label="Показать фото {{ $loop->iteration }}"><img src="{{ asset($photo->path) }}" alt="" loading="lazy"></button>
+                                    <button type="button" x-on:click="photo = {{ $loop->index }}" x-bind:aria-pressed="photo === {{ $loop->index }}" aria-label="Показать фото {{ $loop->iteration }}"><img src="{{ \App\Support\Media::src($photo->path, 400) }}" alt="" loading="lazy"></button>
                                 @endforeach
                             </div>
                         @endif
@@ -79,7 +79,7 @@
                         </div>
 
                         <div class="modal-buy">
-                            <strong>{{ Money::rub($variant?->price) }}</strong>
+                            <strong>{{ Money::rub($variant?->price) }}@if ($variant?->oldPrice())<s style="margin-left: 8px; font-weight: 400; opacity: .5">{{ Money::rub($variant->oldPrice()) }}</s>@endif</strong>
                             <div data-cart-card data-variant-id="{{ $variant?->id }}" data-quantity="{{ $quantity }}" class="product-cart-control" wire:key="qv-cart-{{ $variant?->id }}">
                                 <form wire:submit="addToCart" @if ($quantity > 0) hidden @endif>
                                     <button type="submit" wire:loading.attr="disabled" wire:target="addToCart" @disabled(! $canAdd) @unless ($canAdd) data-cart-unavailable @endunless>
@@ -109,7 +109,7 @@
                                 <div>
                                     @foreach ($recommendations as $related)
                                         <button type="button" wire:click="show({{ $related->id }})" aria-label="Открыть карточку товара {{ $related->title }}">
-                                            @if ($related->primaryImage())<img src="{{ asset($related->primaryImage()->path) }}" alt="" loading="lazy">@else<span class="modal-related-placeholder" aria-hidden="true"></span>@endif
+                                            @if ($related->primaryImage())<img src="{{ \App\Support\Media::src($related->primaryImage()->path, 400) }}" alt="" loading="lazy">@else<span class="modal-related-placeholder" aria-hidden="true"></span>@endif
                                             <span><small>{{ $related->line?->title ?? 'PRO' }}</small><b>{{ $related->title }}</b><strong>{{ Money::rub($related->priceFrom()) }}</strong></span>
                                         </button>
                                     @endforeach

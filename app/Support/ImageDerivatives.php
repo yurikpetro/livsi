@@ -17,6 +17,9 @@ final class ImageDerivatives
 {
     public const UPLOADS = 'img/derived/uploads.json';
 
+    /** Ширины копий для фото товаров, отзывов и обложек роликов: карточка, страница товара, крупный экран. */
+    public const PRODUCT_WIDTHS = [400, 800, 1200, 1600];
+
     public static function available(): bool
     {
         return function_exists('imagecreatefromstring') && function_exists('imagewebp') && function_exists('imagejpeg');

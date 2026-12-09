@@ -12,4 +12,7 @@
     .livsi-main-photo-empty { display: flex; align-items: center; justify-content: center; text-align: center; padding: 1rem; font-size: .8rem; opacity: .6; }
     .livsi-photo-caption { font-size: .75rem; opacity: .65; margin: .35rem 0 0; }
     .product-recommendation-option { font-weight: 400; }
+    .livsi-pricing { border: 2px solid var(--primary-300, #86efac); }
+    .livsi-pricing-summary { padding: .7rem .9rem; border-radius: .6rem; background: rgba(0, 0, 0, .03); font-size: .9rem; }
+    .dark .livsi-pricing-summary { background: rgba(255, 255, 255, .05); }
 </style>

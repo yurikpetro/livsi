@@ -80,6 +80,27 @@ final class Media
         return asset($variants === [] ? $path : end($variants)['src']);
     }
 
+    /**
+     * Один адрес картинки там, где `<picture>` не подходит (постер ролика,
+     * вёрстка с `> img`): самая широкая WebP-копия не шире $maxWidth, иначе
+     * JPEG-копия, иначе исходник.
+     */
+    public static function src(string $path, int $maxWidth = 1200): string
+    {
+        foreach (['webp', 'jpg'] as $format) {
+            $variants = self::manifest()[$path][$format] ?? [];
+            $fit = array_values(array_filter($variants, fn (array $v): bool => $v['width'] <= $maxWidth));
+            if ($fit !== []) {
+                return asset(end($fit)['src']);
+            }
+            if ($variants !== []) {
+                return asset($variants[0]['src']);
+            }
+        }
+
+        return asset($path);
+    }
+
     /** Собственные размеры исходника — чтобы браузер не дёргал вёрстку. */
     public static function dimensions(string $path): ?array
     {

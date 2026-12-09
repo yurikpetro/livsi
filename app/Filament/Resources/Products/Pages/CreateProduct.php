@@ -34,6 +34,14 @@ class CreateProduct extends CreateRecord
         return 'Новый товар';
     }
 
+    /** Цена, скидка и остаток проверяются до записи — ошибка у своего поля. */
+    protected function mutateFormDataBeforeCreate(array $data): array
+    {
+        $this->validatePricing($data);
+
+        return $data;
+    }
+
     protected function handleRecordCreation(array $data): Model
     {
         $product = Product::create($this->productAttributes($data, null));
